@@ -13,6 +13,7 @@ import {
     emptyBoardState,
     lockLabel,
     meRecordLine,
+    pointsLabel,
     presentPicks,
     rateLimitMessage,
     readLeaderboardPayload,
@@ -117,7 +118,9 @@ describe('picks contract matches the API payloads', () => {
 
         const board = readLeaderboardPayload(PICKS_API_FIXTURES.leaderboard);
         expect(board[1].displayName).toBe('Member');
-        expect(board[0]).toEqual({ rank: 1, displayName: 'Ada', points: 4, graded: 5 });
+        expect(board[0]).toEqual({ rank: 1, displayName: 'Ada', points: 4, graded: 5, isMe: true });
+        expect(board[1].isMe).toBe(false);
+        expect(board[2].isMe).toBe(false);
         expect(accuracyOf(board[0].points, board[0].graded)).toBeCloseTo(4 / 5);
         expect(accuracyOf(board[2].points, board[2].graded)).toBeCloseTo(1 / 3);
         expect(accuracyOf(1, 0)).toBeNull();
@@ -247,7 +250,11 @@ describe('lock copy and void reasons', () => {
         expect(displayNameOf('')).toBe('Member');
         expect(displayNameOf(null)).toBe('Member');
         expect(displayNameOf('  ')).toBe('Member');
-        expect(meRecordLine(readMinePayload(PICKS_API_FIXTURES.mine))).toBe('1\u20131 \u00b7 1 pts');
+        expect(meRecordLine(readMinePayload(PICKS_API_FIXTURES.mine))).toBe('1\u20131 \u00b7 1 pt');
+        expect(pointsLabel(0)).toBe('0 pts');
+        expect(pointsLabel(1)).toBe('1 pt');
+        expect(pointsLabel(2)).toBe('2 pts');
+        expect(meRecordLine([{ result: 'wrong' }])).toBe('0\u20131 \u00b7 0 pts');
         expect(meRecordLine([])).toBe('');
         expect(rateLimitMessage(9)).toBe('Too many changes. Try again in 9s.');
         expect(rateLimitMessage(null)).toBe('Too many changes. Try again in 60s.');
@@ -337,16 +344,24 @@ describe('optimistic pick, revert, and 409', () => {
         const view = presentPicks({
             ...state,
             board: readLeaderboardPayload([
-                { rank: 1, displayName: SCRIPT_NAME, points: 2, graded: 2 },
+                { rank: 1, displayName: SCRIPT_NAME, points: 2, graded: 2, isMe: true },
             ]),
         }, { segment: 'leaders', displayName: SCRIPT_NAME, now: Date.now(), timeZone: 'UTC' });
         const host = mount();
         renderPicks(host, { status: 'member', ...view });
         expect(host.textContent).toContain(SCRIPT_NAME);
+        expect(host.textContent).toContain('2 pts');
         expect(walk(host).some((node) => node.tagName === 'SCRIPT' || node.tagName === 'IMG')).toBe(false);
         const name = walk(host).find((node) => node.className === 's1-board-name');
         expect(name.textContent).toBe(SCRIPT_NAME);
+        expect(name.children[0].tagName).toBe('#text');
         expect(name.getAttribute('aria-label')).toBeNull();
+        const mineRow = walk(host).find((node) => node.getAttribute && node.getAttribute('data-mine-row') === '1');
+        expect(mineRow.className).toContain('is-mine');
+        const pin = walk(host).find((node) => node.getAttribute && node.getAttribute('data-pin') === '1');
+        const pinName = walk(pin).find((node) => node.className === 's1-board-name');
+        expect(pinName.textContent).toBe(SCRIPT_NAME);
+        expect(pinName.children[0].tagName).toBe('#text');
 
         const openView = presentPicks(state, { segment: 'open', now: Date.parse('2026-11-20T00:00:00.000Z'), timeZone: 'UTC' });
         const openHost = mount();
@@ -371,7 +386,9 @@ describe('optimistic pick, revert, and 409', () => {
         const host = mount();
         renderPicks(host, { status: 'member', ...view });
         expect(host.textContent).toContain('1\u20131');
-        expect(host.textContent).toContain('1 pts');
+        expect(view.mine.points).toBe('1 pt');
+        expect(host.textContent).toContain('1 pt');
+        expect(host.textContent).not.toContain('1 pts');
         expect(host.textContent).toContain('Correct');
         expect(host.textContent).toContain('Wrong');
         expect(host.textContent).toContain('Pending');
@@ -445,11 +462,49 @@ describe('picks segment stays on back', () => {
             mine: [],
             board,
             errors: {},
-        }, { segment: 'leaders', displayName: 'Ada', now: Date.now(), timeZone: 'UTC' });
+        }, { segment: 'leaders', displayName: 'Nico', now: Date.now(), timeZone: 'UTC' });
         expect(view.board.rows[0].mine).toBe(true);
+        expect(view.board.rows[0].pointsLabel).toBe('4 pts');
         expect(view.board.rows[0].accuracyLabel).toBe('80%');
         expect(view.board.rows[1].displayName).toBe('Member');
         expect(view.board.rows[1].mine).toBe(false);
+        expect(view.board.rows[2].displayName).toBe('Nico');
+        expect(view.board.rows[2].mine).toBe(false);
+        expect(view.board.rows[2].pointsLabel).toBe('1 pt');
+    });
+
+    it('highlights only the server isMe row and pluralizes every points label', () => {
+        const board = readLeaderboardPayload([
+            { rank: 1, displayName: 'Ada', points: 0, graded: 2, isMe: 1 },
+            { rank: 1, displayName: 'Ada', points: 1, graded: 1, isMe: true },
+            { rank: 3, displayName: SCRIPT_NAME, points: 2, graded: 4, isMe: 'true' },
+        ]);
+        expect(board.map((row) => row.isMe)).toEqual([false, true, false]);
+        const view = presentPicks({
+            phase: 'ready',
+            open: [],
+            mine: [{ result: 'correct' }],
+            board,
+            errors: {},
+        }, { segment: 'leaders', displayName: 'Ada', now: Date.now(), timeZone: 'UTC' });
+        expect(view.meLine).toBe('1\u20130 \u00b7 1 pt');
+        expect(view.mine.points).toBe('1 pt');
+        expect(view.board.rows.map((row) => row.mine)).toEqual([false, true, false]);
+        expect(view.board.rows.map((row) => row.pointsLabel)).toEqual(['0 pts', '1 pt', '2 pts']);
+        const host = mount();
+        renderPicks(host, { status: 'member', ...view });
+        const rows = walk(host).filter((node) => node.className && String(node.className).split(' ').includes('s1-board-row'));
+        expect(rows.map((node) => node.className.includes('is-mine'))).toEqual([false, true, false]);
+        expect(rows[1].getAttribute('data-mine-row')).toBe('1');
+        expect(rows[0].getAttribute('data-mine-row')).toBeNull();
+        const name = walk(rows[1]).find((node) => node.className === 's1-board-name');
+        expect(name.textContent).toBe('Ada');
+        expect(name.children[0].tagName).toBe('#text');
+        const labels = walk(host).filter((node) => node.className === 's1-board-points').map((node) => node.textContent);
+        expect(labels).toEqual(['0 pts', '1 pt', '2 pts', '1 pt']);
+        expect(walk(host).some((node) => node.tagName === 'SCRIPT')).toBe(false);
+        expect(read('shell/picks.js')).not.toMatch(/displayName === myName|options\.displayName/);
+        expect(read('shell/sprint1.js')).not.toMatch(/displayName: account\.displayName/);
     });
 });
 
