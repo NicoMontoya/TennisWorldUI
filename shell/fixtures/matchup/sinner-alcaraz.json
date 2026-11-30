@@ -44,7 +44,8 @@
     { "date": "2024-07-14", "event": "Wimbledon", "surface": "grass", "round": "R16", "score": "7–6 6–4", "winnerId": "33648", "hasStats": true },
     { "date": "2024-06-16", "event": "Queen's Club", "surface": "grass", "round": "SF", "score": "6–4 7–5", "winnerId": "33648", "hasStats": true },
     { "date": "2024-03-17", "event": "Indian Wells", "surface": "hard", "round": "F", "score": "7–6 6–3", "winnerId": "33648", "hasStats": true },
-    { "date": "2022-09-11", "event": "US Open", "surface": "hard", "round": "QF", "score": "6–3 6–4", "winnerId": "47275", "hasStats": false }
+    { "date": "2022-09-11", "event": "US Open", "surface": "hard", "round": "QF", "score": "6–3 6–4", "winnerId": "47275", "hasStats": false },
+    { "date": "2019-05-04", "event": "Villena", "surface": "clay", "round": "F", "score": "6–3 6–2", "winnerId": "33648", "hasStats": true, "level": "challenger" }
   ],
   "stats": {
     "all:career": {

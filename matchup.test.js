@@ -147,6 +147,24 @@ describe('matchup states', () => {
         expect(text.indexOf('ATP Finals')).toBeLessThan(text.indexOf('US Open'));
         const flagged = walk(host).some((node) => node.className === 'mu-flag' && node.textContent === '🇪🇸');
         expect(flagged).toBe(true);
+        const villena = model.meetings.find((meeting) => meeting.event === 'Villena');
+        expect(villena).toMatchObject({
+            date: 'May 4, 2019',
+            surface: 'Clay',
+            challenger: true,
+            winner: 'Carlos Alcaraz',
+        });
+        expect(model.recordText).toBe('7\u201310');
+        expect(model.splits.find((split) => split.id === 'clay').text).toBe('Clay 3\u20131');
+        expect(model.rows.find((row) => row.label === 'Total points won %')).toMatchObject({
+            aText: '49%',
+            bText: '51%',
+        });
+        const tag = walk(host).find((node) => node.className === 'mu-challenger');
+        expect(tag.textContent).toBe('Challenger');
+        const chip = tag.parent.children[tag.parent.children.indexOf(tag) - 1];
+        expect(chip.className).toContain('mu-chip');
+        expect(text).toContain(footerCopy(15, '2026-05-25'));
     });
 
     it('uses tour averages when fewer than 3 meetings have stats', () => {
@@ -156,7 +174,7 @@ describe('matchup states', () => {
         expect(text).toContain('48%');
         expect(text).toContain('in 86 matches');
         expect(text).toContain('in 140 matches');
-        expect(text).toContain('data through May 25, 2026');
+        expect(text).toContain('Tour and Challenger averages from 86 matches (Musetti) and 140 (Auger-Aliassime) \u00b7 data through May 25, 2026');
         expect(text).not.toContain('in 2 matches');
     });
 
@@ -169,6 +187,44 @@ describe('matchup states', () => {
         const converted = model.rows.find((row) => row.label === 'Break points converted');
         expect(converted.bText).toBe('\u2013');
         expect(text).toContain('\u2013');
+    });
+
+    it('keeps a Challenger meeting out of the tour record and the stats sample', () => {
+        const { model, text, host } = show({
+            players: [
+                { id: '1', name: 'Ada Sample', rank: 40 },
+                { id: '2', name: 'Bea Sample', rank: 41 },
+            ],
+            record: { a: 0, b: 0, bySurface: { hard: { a: 0, b: 0 }, clay: { a: 0, b: 0 } } },
+            meetings: [1, 2, 3].map((day) => ({
+                date: `2019-05-0${day}`,
+                event: 'Villena',
+                surface: 'clay',
+                round: 'R16',
+                score: '6–3 6–2',
+                winnerId: '1',
+                hasStats: true,
+                level: 'challenger',
+            })),
+            stats: {},
+            tourAvg: {
+                'all:career': {
+                    a: { n: 10, pointsWonPct: 50 },
+                    b: { n: 10, pointsWonPct: 50 },
+                },
+            },
+            statsThrough: '2026-05-25',
+            recordAsOf: '2019-05-03',
+            linked: true,
+        }, { a: '1', b: '2' });
+        expect(model.mode).toBe('nostats');
+        expect(model.recordText).toBe('0\u20130');
+        expect(model.rows).toEqual([]);
+        expect(model.meetings).toHaveLength(3);
+        expect(model.meetings.every((meeting) => meeting.challenger)).toBe(true);
+        expect(walk(host).filter((node) => node.className === 'mu-challenger')).toHaveLength(3);
+        expect(text).toContain('No serve stats for these matches yet.');
+        expect(text).toContain('Challenger');
     });
 
     it('keeps the record and meetings when the matches have no serve stats', () => {
@@ -273,6 +329,30 @@ describe('matchup states', () => {
         }, { a: '21001', b: '21002' });
         const namedFoot = walk(named.host).find((node) => node.className === 'mu-foot');
         expect(namedFoot.textContent).toBe('Tour averages from 12 matches (Musetti) and 9 (Auger-Aliassime) \u00b7 data through May 25, 2026');
+        const withChallenger = show({
+            players: [
+                { id: '21001', name: 'Lorenzo Musetti', rank: 18 },
+                { id: '21002', name: 'Felix Auger-Aliassime', rank: 14 },
+            ],
+            record: { a: 1, b: 1, bySurface: { hard: { a: 0, b: 1 }, clay: { a: 1, b: 0 } } },
+            meetings: [{
+                date: '2026-04-02', event: 'Monte Carlo', surface: 'clay', round: 'R16',
+                score: '6–4 3–6 6–3', winnerId: '21001', hasStats: true,
+            }],
+            stats: { 'all:career': { n: 1, a: { n: 1 }, b: { n: 1 } } },
+            tourAvg: {
+                includesChallenger: true,
+                'all:career': {
+                    a: { n: 12, pointsWonPct: 48 },
+                    b: { n: 9, pointsWonPct: 51 },
+                },
+            },
+            statsThrough: '2026-05-25',
+            recordAsOf: '2026-04-02',
+            linked: true,
+        }, { a: '21001', b: '21002' });
+        const challengerFoot = walk(withChallenger.host).find((node) => node.className === 'mu-foot');
+        expect(challengerFoot.textContent).toBe('Tour and Challenger averages from 12 matches (Musetti) and 9 (Auger-Aliassime) \u00b7 data through May 25, 2026');
     });
 });
 

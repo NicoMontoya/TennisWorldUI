@@ -30,6 +30,7 @@
     "all:career": { "n": 2, "a": { "n": 2, "pointsWonPct": 50 }, "b": { "n": 2, "pointsWonPct": 50 } }
   },
   "tourAvg": {
+    "includesChallenger": true,
     "all:career": {
       "a": {
         "n": 86,

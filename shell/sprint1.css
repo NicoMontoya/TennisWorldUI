@@ -1210,6 +1210,12 @@ html[data-tw-preview="sprint1"] :focus-visible {
     padding: 0.05rem 0.4rem;
 }
 
+.mu-challenger {
+    font-family: var(--font-sans);
+    font-size: 0.68rem;
+    color: var(--text-muted);
+}
+
 .mu-chip-hard { background: #dbe7ff; color: #1d4ed8; }
 .mu-chip-clay { background: #f6e4d4; color: #9a3412; }
 .mu-chip-grass { background: #d9f2e3; color: #166534; }

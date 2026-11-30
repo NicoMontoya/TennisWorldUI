@@ -177,12 +177,13 @@ export function footerCopy(n, iso) {
     return date ? `${phrase} \u00b7 data through ${date}` : phrase;
 }
 
-function footerLine(mode, n, aN, bN, nameA, nameB, iso) {
+function footerLine(mode, n, aN, bN, nameA, nameB, iso, includesChallenger) {
     if (mode === 'h2h') return footerCopy(n, iso);
     const aCount = Number.isFinite(Number(aN)) ? Number(aN) : 0;
     const bCount = Number.isFinite(Number(bN)) ? Number(bN) : 0;
     const word = aCount === 1 ? 'match' : 'matches';
-    const phrase = `Tour averages from ${aCount} ${word} (${lastName(nameA)}) and ${bCount} (${lastName(nameB)})`;
+    const lead = includesChallenger ? 'Tour and Challenger averages' : 'Tour averages';
+    const phrase = `${lead} from ${aCount} ${word} (${lastName(nameA)}) and ${bCount} (${lastName(nameB)})`;
     const date = formatLongDate(iso);
     return date ? `${phrase} \u00b7 data through ${date}` : phrase;
 }
@@ -282,9 +283,15 @@ function sideOf(block, key) {
     return side && typeof side === 'object' ? side : null;
 }
 
+function meetingLevel(meeting) {
+    return String(meeting && meeting.level || 'tour').toLowerCase() === 'challenger' ? 'challenger' : 'tour';
+}
+
 function sampleCount(block, meetings) {
     if (block && Number.isFinite(Number(block.n))) return Number(block.n);
-    return (meetings || []).filter((meeting) => meeting && meeting.hasStats).length;
+    // Record, surface splits, and the stats blocks are tour-level only.
+    // A Challenger meeting can appear in the list without adding to that count.
+    return (meetings || []).filter((meeting) => meeting && meeting.hasStats && meetingLevel(meeting) === 'tour').length;
 }
 
 function blockAt(map, surface, span) {
@@ -400,6 +407,7 @@ function meetingRows(meetings, players) {
             score: String(meeting.score || ''),
             winner: winner ? winner.name : '',
             noStats: meeting.hasStats !== true,
+            challenger: meetingLevel(meeting) === 'challenger',
         };
     });
 }
@@ -506,7 +514,16 @@ export function presentMatchup(payload, options = {}) {
         aSample: active ? sampleLabel(aN) : '',
         bSample: active ? sampleLabel(bN) : '',
         footer: active
-            ? footerLine(mode, n, aN, bN, players[0].name, players[1].name, data.statsThrough)
+            ? footerLine(
+                mode,
+                n,
+                aN,
+                bN,
+                players[0].name,
+                players[1].name,
+                data.statsThrough,
+                !!(data.tourAvg && data.tourAvg.includesChallenger === true),
+            )
             : '',
         meetings: mode === 'never' || mode === 'empty' ? [] : meetingRows(filtered, players),
         showMeetings: mode === 'h2h' || mode === 'tour' || mode === 'nostats',

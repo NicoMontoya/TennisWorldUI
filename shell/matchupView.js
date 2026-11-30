@@ -125,6 +125,7 @@ function meetings(doc, model) {
         item.appendChild(el(doc, 'span', 'mu-m-date', meeting.date));
         item.appendChild(el(doc, 'span', 'mu-m-event', meeting.event));
         item.appendChild(el(doc, 'span', `mu-chip mu-chip-${meeting.surfaceId}`, meeting.surface));
+        if (meeting.challenger) item.appendChild(el(doc, 'span', 'mu-challenger', 'Challenger'));
         if (meeting.round) item.appendChild(el(doc, 'span', 'mu-m-round', meeting.round));
         if (meeting.score) item.appendChild(el(doc, 'span', 'mu-m-score', meeting.score));
         if (meeting.winner) item.appendChild(el(doc, 'span', 'mu-m-winner', meeting.winner));
