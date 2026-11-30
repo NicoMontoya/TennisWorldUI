@@ -186,7 +186,9 @@ describe('shell data and view', () => {
         expect(row.chip).toBe('Live');
         expect(row.primary).toBe('6-4 3-3');
         expect(row.startLabel).toContain('MST');
-        expect(row.href).toContain('match=m-hard-qf2');
+        expect(row.href).toContain('/matchup/');
+        expect(row.nav).toBe('view');
+        expect(row.href).toContain('p%2Dcasey');
         const sheetRoute = parseLocation('/t/sample-hard', '?sample=1&match=m-hard-qf2');
         const opened = sampleView(sheetRoute);
         expect(opened.sheet.p1.name).toBe('Casey Preview');
@@ -364,7 +366,7 @@ describe('preview server and cache boundaries', () => {
         const shared = read('./shared.js');
         const page = read('./sprint1.html');
         const app = read('./shell/sprint1.js');
-        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v55'/);
+        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v56'/);
         expect(sw).toMatch(/pathname === '\/sprint1\.html'/);
         expect(sw).toMatch(/pathname\.startsWith\('\/shell\/'\)/);
         expect(sw).not.toMatch(/SHELL_ASSETS[\s\S]*fixtures\.js/);
@@ -372,7 +374,7 @@ describe('preview server and cache boundaries', () => {
         expect(shared).toMatch(/data-tw-preview'\) === 'sprint1'/);
         expect(page).toMatch(/noindex,nofollow/);
         expect(page).toMatch(/src="\/shared\.js"/);
-        expect(page).toMatch(/src="\/shell\/sprint1\.js\?v=tw55"/);
+        expect(page).toMatch(/src="\/shell\/sprint1\.js\?v=tw56"/);
         expect(page).not.toMatch(/src="shared\.js"/);
         expect(page).not.toMatch(/cloudflareinsights|innerHTML/);
         expect(app).not.toMatch(/innerHTML|apiFetch|insertAdjacentHTML/);

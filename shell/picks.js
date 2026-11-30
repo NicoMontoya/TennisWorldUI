@@ -3,6 +3,7 @@
 // It never sends times, scores, odds, or points.
 
 import { formatClock, formatStartLocal } from './derive.js';
+import { matchupPath } from './matchup.js';
 
 export const PICKS_COPY = {
     open: 'Open',
@@ -317,6 +318,7 @@ export function presentPicks(state, options = {}) {
                 lockText,
                 locked: lockText === PICKS_COPY.locked,
                 error: source.errors && source.errors[match.matchKey] ? source.errors[match.matchKey] : '',
+                h2hHref: matchupPath(match.player1Key, match.player2Key),
                 players: [
                     {
                         key: match.player1Key,

@@ -28,6 +28,7 @@ import {
     tournamentChip,
     winnerIdOf,
 } from './derive.js';
+import { matchupPath } from './matchup.js';
 import { hrefFor } from './router.js';
 
 const SAMPLE_BANNER = 'Sample data. Fictional players and tournaments. The Live chip follows the sample clock, not a real match. Not probabilities. Not personal records.';
@@ -107,6 +108,21 @@ function labelRound(match, tournament) {
     });
 }
 
+function rivalryHref(side1, side2, route) {
+    const path = matchupPath(side1 && side1.id, side2 && side2.id);
+    if (!path) return '';
+    return hrefFor({
+        ...route,
+        view: 'matchup',
+        entityId: null,
+        matchId: null,
+        pair: { a: side1.id, b: side2.id },
+        surface: 'all',
+        span: 'career',
+        mu: '',
+    }, route.fileMode ? '/sprint1.html' : '/today');
+}
+
 function matchRow(match, tournament, players, route, now, timeZone) {
     const phase = deriveMatchPhase(match, now);
     const timed = hasStartsAt(match);
@@ -135,6 +151,8 @@ function matchRow(match, tournament, players, route, now, timeZone) {
     const face = presentMatch(match, timeZone);
     const side1 = playerSide(p1, match.player1Seed, route);
     const side2 = playerSide(p2, match.player2Seed, route);
+    const rivalry = rivalryHref(side1, side2, route);
+    const upcomingPhase = phase === 'upcoming' || phase === 'scheduled' || phase === 'unconfirmed';
     const winner = winnerIdOf(match);
     const winnerSide = (face.status === 'Finished' || face.status === 'Walkover') && winner
         ? (winner === side1.id ? 'p1' : winner === side2.id ? 'p2' : '')
@@ -145,7 +163,13 @@ function matchRow(match, tournament, players, route, now, timeZone) {
         : '';
     return {
         id: match.id,
-        href: hrefFor({ ...route, view: 'tournament', entityId: tournament.id, matchId: match.id }, route.fileMode ? '/sprint1.html' : '/today'),
+        href: rivalry || hrefFor({ ...route, view: 'tournament', entityId: tournament.id, matchId: match.id }, route.fileMode ? '/sprint1.html' : '/today'),
+        nav: rivalry ? 'view' : 'sheet',
+        context: rivalry && upcomingPhase ? {
+            event: tournament.name,
+            round: labelRound(match, tournament),
+            startLocal: local ? local.label : '',
+        } : null,
         round: labelRound(match, tournament),
         roundId: match.roundId == null ? '' : String(match.roundId),
         phase,

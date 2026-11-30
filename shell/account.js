@@ -293,6 +293,13 @@ function renderMatchCard(match) {
     card.appendChild(halves);
     if (match.subline) card.appendChild(el('p', 's1-pick-meta', match.subline));
     if (match.lockText) card.appendChild(el('p', 's1-pick-lock', match.lockText));
+    if (match.h2hHref) {
+        const h2h = el('a', 's1-h2h-link', 'Head-to-head \u203a');
+        h2h.href = match.h2hHref;
+        h2h.setAttribute('href', match.h2hHref);
+        h2h.setAttribute('data-nav', 'view');
+        card.appendChild(h2h);
+    }
     if (match.error) {
         const error = el('p', 's1-error', match.error);
         error.setAttribute('role', 'alert');

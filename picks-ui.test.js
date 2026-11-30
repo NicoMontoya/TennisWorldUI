@@ -453,14 +453,14 @@ describe('picks segment stays on back', () => {
     });
 });
 
-describe('service worker tw-v55', () => {
+describe('service worker tw-v56', () => {
     it('never caches /api/picks or /api/leaderboard', () => {
         const sw = read('sw.js');
-        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v55'/);
+        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v56'/);
         expect(sw).toMatch(/pathname === '\/api\/picks' \|\| pathname\.startsWith\('\/api\/picks\/'\)/);
         expect(sw).toMatch(/pathname === '\/api\/leaderboard' \|\| pathname\.startsWith\('\/api\/leaderboard\/'\)/);
         expect(sw).toMatch(/if \(isPrivateApi\(url\.pathname\)\)/);
-        expect(read('sprint1.html')).toMatch(/shell\/sprint1\.js\?v=tw55/);
+        expect(read('sprint1.html')).toMatch(/shell\/sprint1\.js\?v=tw56/);
         expect(read('sprint1.html')).not.toMatch(/script src="https?:/);
     });
 });

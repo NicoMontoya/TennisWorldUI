@@ -8,7 +8,7 @@
 //
 // Bump CACHE_VERSION to force all clients to re-install.
 
-const CACHE_VERSION  = 'tw-v55';
+const CACHE_VERSION  = 'tw-v56';
 const SHELL_CACHE    = CACHE_VERSION + '-shell';
 const API_CACHE      = CACHE_VERSION + '-api';
 
@@ -127,6 +127,8 @@ self.addEventListener('fetch', function (event) {
     event.respondWith(cacheFirstWithNetwork(event.request, SHELL_CACHE));
 });
 
+// /api/matchup is public pair data with no member payload, so it stays in
+// the shared API cache with the other public GETs.
 function isPrivateApi(pathname) {
     return pathname.startsWith('/api/auth/')
         || pathname.startsWith('/api/favorites')

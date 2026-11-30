@@ -43,7 +43,12 @@ export function buildMatchRow(doc, row) {
     const open = doc.createElement('a');
     open.className = 's1-match-open s1-hit';
     if (row && row.href) open.setAttribute('href', row.href);
-    open.setAttribute('data-nav', 'sheet');
+    open.setAttribute('data-nav', row && row.nav ? row.nav : 'sheet');
+    if (row && row.context) {
+        open.setAttribute('data-mu-event', row.context.event || '');
+        open.setAttribute('data-mu-round', row.context.round || '');
+        open.setAttribute('data-mu-time', row.context.startLocal || '');
+    }
     if (row && row.id) open.setAttribute('data-match-id', row.id);
     if (row && row.liveLabel) open.setAttribute('aria-label', row.liveLabel);
 

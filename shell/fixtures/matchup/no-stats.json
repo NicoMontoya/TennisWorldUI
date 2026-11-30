@@ -1,0 +1,29 @@
+{
+  "players": [
+    { "id": "41001", "name": "Taylor Fritz", "rank": 8, "country": "United States" },
+    { "id": "41002", "name": "Ben Shelton", "rank": 9, "country": "United States" }
+  ],
+  "record": {
+    "a": 1,
+    "b": 3,
+    "bySurface": { "hard": { "a": 1, "b": 2 }, "clay": { "a": 0, "b": 0 }, "grass": { "a": 0, "b": 1 } }
+  },
+  "lastMeeting": {
+    "date": "2026-08-02",
+    "event": "Washington",
+    "round": "QF",
+    "score": "7–6 6–4",
+    "winnerId": "41002"
+  },
+  "linked": true,
+  "statsThrough": "2026-05-25",
+  "recordAsOf": "2026-08-02",
+  "meetings": [
+    { "date": "2026-08-02", "event": "Washington", "surface": "hard", "round": "QF", "score": "7–6 6–4", "winnerId": "41002", "hasStats": false },
+    { "date": "2026-07-20", "event": "Davis Cup", "surface": "hard", "round": "RR", "score": "6–3 6–4", "winnerId": "41001", "hasStats": false },
+    { "date": "2026-06-15", "event": "Queen's Club", "surface": "grass", "round": "R16", "score": "6–4 7–6", "winnerId": "41002", "hasStats": false },
+    { "date": "1990-03-01", "event": "Exhibition", "surface": "carpet", "round": "F", "score": "6–2 6–2", "winnerId": "41002", "hasStats": false }
+  ],
+  "stats": {},
+  "tourAvg": {}
+}

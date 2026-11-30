@@ -85,8 +85,8 @@ function loadServiceWorker() {
                 'tw-v53-shell',
                 'tw-v54-api',
                 'tw-v54-shell',
-                'tw-v55-api',
-                'tw-v55-shell',
+                'tw-v56-api',
+                'tw-v56-shell',
             ]);
         },
         delete(name) {
@@ -252,7 +252,7 @@ describe('service worker bracket bypass', () => {
         expect(sw.matches).toEqual([]);
     });
 
-    it('still network-first caches other public API GETs in tw-v55-api', async () => {
+    it('still network-first caches other public API GETs in tw-v56-api', async () => {
         const paths = [
             '/api/hub?tour=ATP',
             '/api/livescore?tour=ATP',
@@ -267,7 +267,7 @@ describe('service worker bracket bypass', () => {
             const res = await responded;
             expect(res.status).toBe(200);
             expect(await res.json()).toEqual({ ok: true, data: { source: 'network' } });
-            expect(sw.opened).toEqual(['tw-v55-api']);
+            expect(sw.opened).toEqual(['tw-v56-api']);
             expect(sw.puts.map((put) => put.url)).toEqual([ORIGIN + path]);
             expect(sw.fetchCalls).toHaveLength(1);
         }
@@ -307,13 +307,13 @@ describe('service worker bracket bypass', () => {
         sw.setNetwork(async () => new Response('denied', { status: 401 }));
         const res = await sw.handleFetch('/api/hub?tour=ATP');
         expect(await res.text()).toBe(cachedBody);
-        expect(sw.opened).toEqual(['tw-v55-api']);
+        expect(sw.opened).toEqual(['tw-v56-api']);
         expect(sw.puts).toEqual([]);
         expect(sw.matches).toEqual([ORIGIN + '/api/hub?tour=ATP']);
     });
 
-    it('activate deletes old API caches and keeps tw-v55 shell and api', async () => {
-        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v55'/);
+    it('activate deletes old API caches and keeps tw-v56 shell and api', async () => {
+        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v56'/);
         const sw = loadServiceWorker();
         let waited;
         sw.listeners.activate({
