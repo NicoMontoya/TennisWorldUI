@@ -61,6 +61,9 @@ export function applyNav(api, plan) {
         sheet: Boolean(plan.sheet),
         pushed: Boolean(plan.pushed),
         navDepth: plan.method === 'push' ? Number(previous.navDepth || 0) + 1 : Number(previous.navDepth || 0),
+        upcoming: Object.prototype.hasOwnProperty.call(plan, 'upcoming')
+            ? (plan.upcoming || null)
+            : (plan.method === 'replace' ? (previous.upcoming || null) : null),
     };
     if (plan.method === 'push') {
         api.commitScroll(scrollBefore);

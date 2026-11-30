@@ -1,8 +1,13 @@
 // Path and query routing for the Sprint 1 preview.
-// Pretty paths (/today, /t/:id, /p/:id) on the preview server.
+// Pretty paths (/today, /t/:id, /p/:id, /matchup/:pair) on the preview server.
 // sprint1.html?view= keeps the same screens on a static file server.
 
+import { matchupPath, parseMatchupPath, sortPair } from './matchup.js';
+
 const VIEWS = new Set(['today', 'schedule', 'picks', 'rankings', 'me', 'tournament', 'player']);
+const MATCH_SURFACES = new Set(['all', 'hard', 'clay', 'grass']);
+const MATCH_SPANS = new Set(['career', '2y', '12m']);
+const MATCH_MU = new Set(['error', 'limited', 'unlinked']);
 const SEGMENTS = new Set(['past', 'now', 'upnext']);
 const BOARDS = new Set(['open', 'mine', 'leaders']);
 const TABS = new Set(['matches', 'draw', 'results']);
@@ -19,6 +24,7 @@ export function parseTour(value) {
 }
 
 function viewFromPath(path) {
+    if (/\/matchup\/[^/]+$/.test(path)) return 'matchup';
     if (/\/t\/[^/]+$/.test(path)) return 'tournament';
     if (/\/p\/[^/]+$/.test(path)) return 'player';
     if (path.endsWith('/schedule')) return 'schedule';
@@ -45,18 +51,29 @@ export function parseLocation(pathname, search) {
     const fileMode = path.endsWith('/sprint1.html') || path.endsWith('/sprint1');
     let view = viewFromPath(path) || 'today';
     let entityId = entityFromPath(path);
+    let pair = view === 'matchup' ? (parseMatchupPath(path) || { invalid: true }) : null;
 
     if (fileMode) {
         const requested = params.get('view');
         if (requested === 'tournament') {
             view = 'tournament';
             entityId = safeId(params.get('id'));
+            pair = null;
         } else if (requested === 'player') {
             view = 'player';
             entityId = safeId(params.get('id'));
+            pair = null;
+        } else if (requested === 'matchup') {
+            view = 'matchup';
+            entityId = null;
+            const sorted = sortPair(params.get('a'), params.get('b'));
+            pair = sorted
+                ? { a: sorted[0], b: sorted[1], invalid: false, swapped: false }
+                : { invalid: true };
         } else if (VIEWS.has(requested)) {
             view = requested;
             entityId = null;
+            pair = null;
         }
     }
 
@@ -85,6 +102,10 @@ export function parseLocation(pathname, search) {
         picksEmpty: params.get('picks') === 'empty',
         sample: params.get('sample') === '1',
         fileMode,
+        pair,
+        surface: MATCH_SURFACES.has(params.get('surface')) ? params.get('surface') : 'all',
+        span: MATCH_SPANS.has(params.get('span')) ? params.get('span') : 'career',
+        mu: MATCH_MU.has(params.get('mu')) ? params.get('mu') : '',
     };
 }
 
@@ -104,14 +125,27 @@ export function hrefFor(route, currentPath) {
     if (route.session === 'sample') params.set('session', 'sample');
     if (route.view === 'picks' && route.board && route.board !== 'open') params.set('board', route.board);
     if (route.picksEmpty) params.set('picks', 'empty');
+    if (route.view === 'matchup' && route.surface && route.surface !== 'all') params.set('surface', route.surface);
+    if (route.view === 'matchup' && route.span && route.span !== 'career') params.set('span', route.span);
+    if (route.view === 'matchup' && route.mu) params.set('mu', route.mu);
 
     let path;
     if (fileMode) {
         path = '/sprint1.html';
-        if (route.view && route.view !== 'today') params.set('view', route.view);
+        if (route.view === 'matchup') {
+            params.set('view', 'matchup');
+            if (route.pair && !route.pair.invalid) {
+                params.set('a', route.pair.a);
+                params.set('b', route.pair.b);
+            }
+        } else if (route.view && route.view !== 'today') params.set('view', route.view);
         if ((route.view === 'tournament' || route.view === 'player') && route.entityId) {
             params.set('id', route.entityId);
         }
+    } else if (route.view === 'matchup' && route.pair && !route.pair.invalid) {
+        path = matchupPath(route.pair.a, route.pair.b);
+    } else if (route.view === 'matchup') {
+        path = '/matchup/unknown';
     } else if (route.view === 'tournament' && route.entityId) {
         path = `/t/${encodeURIComponent(route.entityId)}`;
     } else if (route.view === 'player' && route.entityId) {

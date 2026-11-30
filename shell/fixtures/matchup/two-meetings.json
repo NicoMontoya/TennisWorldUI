@@ -1,0 +1,68 @@
+{
+  "players": [
+    { "id": "21001", "name": "Lorenzo Musetti", "rank": 18, "country": "Italy" },
+    { "id": "21002", "name": "Felix Auger-Aliassime", "rank": 14, "country": "Canada" }
+  ],
+  "record": {
+    "a": 1,
+    "b": 1,
+    "bySurface": {
+      "hard": { "a": 0, "b": 1 },
+      "clay": { "a": 1, "b": 0 },
+      "grass": { "a": 0, "b": 0 }
+    }
+  },
+  "lastMeeting": {
+    "date": "2026-04-02",
+    "event": "Monte Carlo",
+    "round": "R16",
+    "score": "6–4 3–6 6–3",
+    "winnerId": "21001"
+  },
+  "linked": true,
+  "statsThrough": "2026-05-25",
+  "recordAsOf": "2026-04-02",
+  "meetings": [
+    { "date": "2026-04-02", "event": "Monte Carlo", "surface": "clay", "round": "R16", "score": "6–4 3–6 6–3", "winnerId": "21001", "hasStats": true },
+    { "date": "2025-10-12", "event": "Shanghai", "surface": "hard", "round": "R32", "score": "7–6 6–4", "winnerId": "21002", "hasStats": true }
+  ],
+  "stats": {
+    "all:career": { "n": 2, "a": { "n": 2, "pointsWonPct": 50 }, "b": { "n": 2, "pointsWonPct": 50 } }
+  },
+  "tourAvg": {
+    "all:career": {
+      "a": {
+        "n": 86,
+        "pointsWonPct": 48,
+        "serviceGamesHeldPct": 78,
+        "returnGamesWonPct": 22,
+        "firstServeInPct": 61,
+        "firstServeWonPct": 69,
+        "secondServeWonPct": 50,
+        "returnPointsWonPct": 36,
+        "breakPointsWon": 80,
+        "breakPointsFaced": 210,
+        "breakPointsSaved": 140,
+        "breakPointsSaveFaced": 220,
+        "acesPerServiceGame": 0.22,
+        "doubleFaultsPerServiceGame": 0.19
+      },
+      "b": {
+        "n": 140,
+        "pointsWonPct": 51,
+        "serviceGamesHeldPct": 85,
+        "returnGamesWonPct": 20,
+        "firstServeInPct": 62,
+        "firstServeWonPct": 75,
+        "secondServeWonPct": 52,
+        "returnPointsWonPct": 34,
+        "breakPointsWon": 90,
+        "breakPointsFaced": 260,
+        "breakPointsSaved": 180,
+        "breakPointsSaveFaced": 250,
+        "acesPerServiceGame": 0.71,
+        "doubleFaultsPerServiceGame": 0.16
+      }
+    }
+  }
+}

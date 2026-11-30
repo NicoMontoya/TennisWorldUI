@@ -1,0 +1,122 @@
+{
+  "players": [
+    { "id": "33648", "name": "Carlos Alcaraz", "rank": 2, "country": "Spain" },
+    { "id": "47275", "name": "Jannik Sinner", "rank": 1, "country": "Italy" }
+  ],
+  "record": {
+    "a": 7,
+    "b": 10,
+    "bySurface": {
+      "hard": { "a": 1, "b": 8 },
+      "clay": { "a": 3, "b": 1 },
+      "grass": { "a": 3, "b": 1 }
+    }
+  },
+  "lastMeeting": {
+    "date": "2026-11-18",
+    "event": "ATP Finals",
+    "round": "SF",
+    "score": "6–4 7–6",
+    "winnerId": "47275"
+  },
+  "upcoming": {
+    "event": "ATP Finals",
+    "round": "Final",
+    "startLocal": "2:00 PM CET"
+  },
+  "linked": true,
+  "statsThrough": "2026-05-25",
+  "recordAsOf": "2026-11-18",
+  "meetings": [
+    { "date": "2026-11-18", "event": "ATP Finals", "surface": "hard", "round": "SF", "score": "6–4 7–6", "winnerId": "47275", "hasStats": false },
+    { "date": "2026-05-17", "event": "Rome", "surface": "clay", "round": "F", "score": "7–6 6–3", "winnerId": "33648", "hasStats": true },
+    { "date": "2026-04-12", "event": "Barcelona", "surface": "clay", "round": "F", "score": "6–4 6–2", "winnerId": "47275", "hasStats": true },
+    { "date": "2026-03-18", "event": "Indian Wells", "surface": "hard", "round": "SF", "score": "6–4 6–4", "winnerId": "47275", "hasStats": true },
+    { "date": "2026-01-26", "event": "Australian Open", "surface": "hard", "round": "QF", "score": "6–3 6–7 6–4", "winnerId": "47275", "hasStats": true },
+    { "date": "2025-11-01", "event": "Paris", "surface": "hard", "round": "SF", "score": "6–4 7–6", "winnerId": "47275", "hasStats": true },
+    { "date": "2025-08-15", "event": "Cincinnati", "surface": "hard", "round": "SF", "score": "7–6 6–4", "winnerId": "47275", "hasStats": true },
+    { "date": "2025-07-13", "event": "Wimbledon", "surface": "grass", "round": "F", "score": "6–4 6–4", "winnerId": "33648", "hasStats": true },
+    { "date": "2025-06-20", "event": "Halle", "surface": "grass", "round": "F", "score": "7–6 6–3", "winnerId": "47275", "hasStats": true },
+    { "date": "2025-06-08", "event": "Roland Garros", "surface": "clay", "round": "F", "score": "4–6 6–7 6–4 6–3 6–2", "winnerId": "33648", "hasStats": true },
+    { "date": "2025-05-04", "event": "Madrid", "surface": "clay", "round": "F", "score": "6–3 7–6", "winnerId": "33648", "hasStats": true },
+    { "date": "2025-03-16", "event": "Indian Wells", "surface": "hard", "round": "SF", "score": "6–7 6–3 6–4", "winnerId": "47275", "hasStats": true },
+    { "date": "2024-11-17", "event": "ATP Finals", "surface": "hard", "round": "RR", "score": "6–4 6–4", "winnerId": "47275", "hasStats": true },
+    { "date": "2024-07-14", "event": "Wimbledon", "surface": "grass", "round": "R16", "score": "7–6 6–4", "winnerId": "33648", "hasStats": true },
+    { "date": "2024-06-16", "event": "Queen's Club", "surface": "grass", "round": "SF", "score": "6–4 7–5", "winnerId": "33648", "hasStats": true },
+    { "date": "2024-03-17", "event": "Indian Wells", "surface": "hard", "round": "F", "score": "7–6 6–3", "winnerId": "33648", "hasStats": true },
+    { "date": "2022-09-11", "event": "US Open", "surface": "hard", "round": "QF", "score": "6–3 6–4", "winnerId": "47275", "hasStats": false }
+  ],
+  "stats": {
+    "all:career": {
+      "n": 15,
+      "a": {
+        "n": 15,
+        "pointsWonPct": 51,
+        "serviceGamesHeldPct": 83,
+        "returnGamesWonPct": 32,
+        "firstServeInPct": 64,
+        "firstServeWonPct": 72,
+        "secondServeWonPct": 53,
+        "returnPointsWonPct": 40,
+        "breakPointsWon": 41,
+        "breakPointsFaced": 108,
+        "breakPointsSaved": 62,
+        "breakPointsSaveFaced": 91,
+        "acesPerServiceGame": 0.34,
+        "doubleFaultsPerServiceGame": 0.17
+      },
+      "b": {
+        "n": 15,
+        "pointsWonPct": 54,
+        "serviceGamesHeldPct": 89,
+        "returnGamesWonPct": 27,
+        "firstServeInPct": 60,
+        "firstServeWonPct": 78,
+        "secondServeWonPct": 57,
+        "returnPointsWonPct": 37,
+        "breakPointsWon": 36,
+        "breakPointsFaced": 90,
+        "breakPointsSaved": 74,
+        "breakPointsSaveFaced": 96,
+        "acesPerServiceGame": 0.62,
+        "doubleFaultsPerServiceGame": 0.11
+      }
+    }
+  },
+  "tourAvg": {
+    "all:career": {
+      "a": {
+        "n": 248,
+        "pointsWonPct": 52,
+        "serviceGamesHeldPct": 84,
+        "returnGamesWonPct": 28,
+        "firstServeInPct": 63,
+        "firstServeWonPct": 73,
+        "secondServeWonPct": 54,
+        "returnPointsWonPct": 39,
+        "breakPointsWon": 410,
+        "breakPointsFaced": 980,
+        "breakPointsSaved": 620,
+        "breakPointsSaveFaced": 880,
+        "acesPerServiceGame": 0.41,
+        "doubleFaultsPerServiceGame": 0.15
+      },
+      "b": {
+        "n": 261,
+        "pointsWonPct": 53,
+        "serviceGamesHeldPct": 88,
+        "returnGamesWonPct": 26,
+        "firstServeInPct": 59,
+        "firstServeWonPct": 76,
+        "secondServeWonPct": 56,
+        "returnPointsWonPct": 38,
+        "breakPointsWon": 360,
+        "breakPointsFaced": 900,
+        "breakPointsSaved": 700,
+        "breakPointsSaveFaced": 910,
+        "acesPerServiceGame": 0.58,
+        "doubleFaultsPerServiceGame": 0.12
+      }
+    }
+  }
+}

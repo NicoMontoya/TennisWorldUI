@@ -18,6 +18,15 @@ import {
     sampleBoard,
 } from './picks.js';
 import { loadMemberPicks, savePick } from './picksClient.js';
+import { loadMatchup } from './matchupClient.js';
+import {
+    presentError,
+    presentLimited,
+    presentLoading,
+    presentMatchup,
+    presentMissing,
+} from './matchup.js';
+import { applyShareTags, renderMatchup } from './matchupView.js';
 import {
     displayNameFromUser,
     followsFromUser,
@@ -56,6 +65,8 @@ let cooldownTimer = null;
 let livePicks = idleBoard();
 let samplePicksState = null;
 let lockTimer = null;
+let matchupToken = 0;
+let matchupCache = null;
 
 const accountUi = {
     tab: 'invite',
@@ -325,10 +336,16 @@ function historyApi() {
 function go(target) {
     const route = currentRoute();
     const plan = planClick(route, target);
+    if (target && target.upcoming) plan.upcoming = target.upcoming;
     if (plan.method !== 'back') plan.href = hrefFor(plan.route, location.pathname);
     if (target.kind === 'sheet') returnMatchId = target.matchId;
+    const y = historyApi().getScroll();
     applyNav(historyApi(), plan);
-    if (plan.method !== 'back') paint();
+    if (plan.method !== 'back') {
+        paint().then(() => {
+            if (plan.preserveScroll) main.scrollTop = y;
+        });
+    }
 }
 
 function renderSkeleton() {
@@ -345,6 +362,10 @@ function renderSkeleton() {
 
 function renderBanner(model) {
     clear(banner);
+    if (model.view === 'matchup') {
+        banner.hidden = true;
+        return;
+    }
     if (model.sample) {
         banner.hidden = false;
         banner.appendChild(el('strong', 's1-banner-kicker', 'Sample data'));
@@ -976,7 +997,7 @@ function armLiveRefresh(allowed) {
     liveTimer = setInterval(() => {
         if (document.hidden) return;
         const route = currentRoute();
-        if (route.view === 'me' || route.view === 'picks') return;
+        if (route.view === 'me' || route.view === 'picks' || route.view === 'matchup') return;
         liveForce = true;
         paint();
     }, LIVE_REFRESH_MS);
@@ -1016,6 +1037,7 @@ async function paint() {
     else if (model.view === 'rankings') renderRankings(screen, model);
     else if (model.view === 'picks') renderPicksScreen(screen, account, route);
     else if (model.view === 'me') renderMeScreen(screen, account, route);
+    else if (model.view === 'matchup') renderMatchupScreen(screen, route);
     renderGates(screen, model);
     main.appendChild(screen);
     if (model.view === 'tournament' && model.tournament && !model.tournament.missing && model.tournament.tab === 'draw') {
@@ -1029,8 +1051,84 @@ async function paint() {
     renderSheet(model);
     armLockLabels(model.view);
     refreshMinePin();
-    document.title = model.sample ? 'TennisWorld — Sample preview' : 'TennisWorld';
+    if (model.view !== 'matchup') {
+        document.title = model.sample ? 'TennisWorld — Sample preview' : 'TennisWorld';
+    }
     armLiveRefresh(allowed);
+}
+
+function todayHref(route) {
+    return hrefFor({
+        ...route,
+        view: 'today',
+        entityId: null,
+        matchId: null,
+        pair: null,
+        surface: 'all',
+        span: 'career',
+        mu: '',
+    }, location.pathname);
+}
+
+function paintMatchup(root, route, result) {
+    clear(root);
+    const flag = typeof globalThis.flag === 'function' ? globalThis.flag : null;
+    let model;
+    if (!result) model = presentLoading();
+    else if (result.missing || (route.pair && route.pair.invalid)) model = presentMissing();
+    else if (result.status === 429) model = presentLimited(result.retryAfter);
+    else if (!result.ok) model = presentError();
+    else {
+        model = presentMatchup(result.data, {
+            a: route.pair && route.pair.a,
+            b: route.pair && route.pair.b,
+            surface: route.surface,
+            span: route.span,
+            upcoming: history.state && history.state.upcoming,
+            flag,
+        });
+    }
+    if (model.status === 'missing') model.backHref = todayHref(route);
+    renderMatchup(root, model);
+    applyShareTags(model, document);
+}
+
+function renderMatchupScreen(host, route) {
+    host.appendChild(button('s1-back s1-hit', 'Back', 'back'));
+    const root = el('div', 'mu');
+    root.id = 'matchupRoot';
+    host.appendChild(root);
+    const token = matchupToken + 1;
+    matchupToken = token;
+    if (route.pair && route.pair.swapped) {
+        const state = history.state || { tw: true, scrollY: main.scrollTop, navDepth: 0 };
+        history.replaceState(state, '', hrefFor(route, location.pathname));
+    }
+    const key = route.pair && !route.pair.invalid ? `${route.pair.a}:${route.pair.b}:${route.mu || ''}` : '';
+    if (!route.pair || route.pair.invalid) {
+        paintMatchup(root, route, { ok: false, missing: true });
+        return;
+    }
+    if (matchupCache && matchupCache.key === key) {
+        paintMatchup(root, route, matchupCache.result);
+        return;
+    }
+    paintMatchup(root, route, null);
+    const load = gateOpen()
+        ? import('./matchupFixtures.js').then((mod) => mod.fixtureResult(route))
+        : loadMatchup(route.pair.a, route.pair.b);
+    load.then((result) => {
+        if (token !== matchupToken) return;
+        if (result && result.ok) matchupCache = { key, result };
+        const node = document.getElementById('matchupRoot');
+        if (!node) return;
+        paintMatchup(node, currentRoute(), result);
+    }).catch(() => {
+        if (token !== matchupToken) return;
+        const node = document.getElementById('matchupRoot');
+        if (!node) return;
+        paintMatchup(node, currentRoute(), { ok: false, status: 500 });
+    });
 }
 
 function onClick(event) {
@@ -1099,20 +1197,52 @@ function onClick(event) {
             submitPick(actionNode.dataset.matchKey, actionNode.dataset.playerKey);
             return;
         }
+        if (action === 'matchup-surface') {
+            go({ kind: 'filter', patch: { surface: actionNode.dataset.surface || 'all' } });
+            return;
+        }
+        if (action === 'matchup-span') {
+            go({ kind: 'filter', patch: { span: actionNode.dataset.span || 'career' } });
+            return;
+        }
+        if (action === 'matchup-reset') {
+            go({ kind: 'filter', patch: { surface: 'all' } });
+            return;
+        }
+        if (action === 'matchup-retry') {
+            matchupCache = null;
+            paint();
+            return;
+        }
         if (action === 'close-sheet') {
             go({ kind: 'close-sheet', pushed: Boolean(history.state && history.state.pushed) });
             return;
         }
         if (action === 'back') {
             if (history.state && Number(history.state.navDepth) > 0) go({ kind: 'back' });
-            else go({ kind: 'view', route: { ...route, view: 'schedule', entityId: null, matchId: null } });
+            else if (route.view === 'matchup') {
+                go({ kind: 'view', route: { ...route, view: 'today', entityId: null, matchId: null, pair: null } });
+            } else go({ kind: 'view', route: { ...route, view: 'schedule', entityId: null, matchId: null } });
         }
         return;
     }
     const next = parseLocation(new URL(anchor.href).pathname, new URL(anchor.href).search);
     next.fileMode = route.fileMode;
+    if (route.sample) next.sample = true;
     if (anchor.dataset.nav === 'sheet') {
         go({ kind: 'sheet', matchId: anchor.dataset.matchId || next.matchId });
+        return;
+    }
+    if (anchor.hasAttribute('data-mu-event')) {
+        go({
+            kind: 'view',
+            route: next,
+            upcoming: {
+                event: anchor.dataset.muEvent || '',
+                round: anchor.dataset.muRound || '',
+                startLocal: anchor.dataset.muTime || '',
+            },
+        });
         return;
     }
     go({ kind: 'view', route: next });
@@ -1159,9 +1289,8 @@ function onTouch() {
 document.body.addEventListener('click', onClick);
 document.addEventListener('keydown', onKeydown);
 window.addEventListener('popstate', () => {
-    paint();
     const y = history.state && typeof history.state.scrollY === 'number' ? history.state.scrollY : 0;
-    main.scrollTop = y;
+    paint().then(() => { main.scrollTop = y; });
 });
 main.addEventListener('scroll', () => {
     const state = history.state;
@@ -1172,7 +1301,7 @@ main.addEventListener('scroll', () => {
 document.addEventListener('visibilitychange', () => {
     if (document.hidden || gateOpen()) return;
     liveForce = true;
-    if (currentRoute().view === 'me' || currentRoute().view === 'picks') {
+    if (currentRoute().view === 'me' || currentRoute().view === 'picks' || currentRoute().view === 'matchup') {
         sessionStarted = false;
         startSession(false);
     }

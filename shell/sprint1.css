@@ -854,7 +854,21 @@ html[data-tw-preview="sprint1"] :focus-visible {
     color: var(--text-secondary);
 }
 
-.s1-pick-lock { padding-bottom: 0.7rem; }
+.s1-pick-lock { padding-bottom: 0.15rem; }
+
+.s1-h2h-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0 0.75rem 0.35rem;
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    text-decoration: none;
+}
+
+.s1-h2h-link:hover,
+.s1-h2h-link:focus-visible { text-decoration: underline; }
 
 .s1-pick-card .s1-error { padding: 0 0.75rem 0.75rem; }
 
@@ -982,4 +996,255 @@ html[data-tw-preview="sprint1"] :focus-visible {
     .skeleton-block,
     .s1-spinner { animation: none; }
     .s1-live-dot { animation: none; }
+}
+
+.mu-header { margin: 0.2rem 0 0.8rem; }
+
+.mu-names,
+.mu-record-names,
+.mu-stat-head,
+.mu-samples,
+.mu-table {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.35rem 0.75rem;
+    align-items: baseline;
+}
+
+.mu-table {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0.55rem;
+    row-gap: 0.45rem;
+}
+
+.mu-name,
+.mu-name-b {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.mu-name-b,
+.mu-side-b,
+.mu-val-b { text-align: right; justify-content: flex-end; }
+
+.mu-who,
+.mu-leader,
+.mu-record-name,
+.mu-score {
+    font-family: var(--font-serif);
+}
+
+.mu-who { font-size: 1.45rem; line-height: 1.05; }
+
+.mu-flag { font-size: 1rem; }
+
+.mu-rank,
+.mu-context,
+.mu-last,
+.mu-asof,
+.mu-sample,
+.mu-lab,
+.mu-foot,
+.mu-split,
+.mu-status,
+.mu-tour-note,
+.mu-m-date,
+.mu-m-round,
+.mu-nostats {
+    font-family: var(--font-sans);
+    color: var(--text-muted);
+}
+
+.mu-rank { font-size: 0.82rem; }
+
+.mu-context,
+.mu-last,
+.mu-asof,
+.mu-status,
+.mu-tour-note,
+.mu-foot {
+    margin: 0.35rem 0 0;
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+.mu-context { color: var(--text-secondary); }
+
+.mu-record { margin: 0.2rem 0 1rem; }
+
+.mu-record-names { margin-bottom: 0.15rem; }
+
+.mu-leader { font-weight: 700; }
+.mu-record-names > :last-child { text-align: right; }
+
+.mu-score {
+    margin: 0;
+    font-size: 3.4rem;
+    line-height: 0.9;
+    letter-spacing: -0.03em;
+}
+
+.mu-bar {
+    display: flex;
+    height: 8px;
+    margin-top: 0.7rem;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--border);
+}
+
+.mu-bar-seg { display: block; height: 100%; }
+.mu-bar-hard { background: #2563eb; }
+.mu-bar-clay { background: var(--clay); }
+.mu-bar-grass { background: var(--positive); }
+
+.mu-splits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.8rem;
+    margin-top: 0.35rem;
+}
+
+.mu-split { font-size: 0.75rem; }
+
+.mu-filters { display: flex; flex-direction: column; gap: 0.35rem; }
+
+.mu-seg {
+    display: flex;
+    gap: 0.3rem;
+    overflow-x: auto;
+    padding-bottom: 0.15rem;
+}
+
+.mu-seg-btn,
+.mu-text-btn,
+.mu-text-link {
+    font-family: var(--font-sans);
+    min-height: 44px;
+    border: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: 999px;
+    padding: 0 0.7rem;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+}
+
+.mu-seg-btn.is-active {
+    color: var(--text-primary);
+    border-color: var(--text-primary);
+    font-weight: 600;
+}
+
+.mu-text-btn,
+.mu-text-link { border: 0; padding-left: 0; color: var(--text-primary); text-decoration: underline; }
+
+.mu-stats { margin-top: 0.8rem; }
+
+.mu-stat-head,
+.mu-samples { grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1fr); }
+
+.mu-side-name {
+    font-family: var(--font-serif);
+    font-size: 1.05rem;
+}
+
+.mu-sample { font-size: 0.72rem; }
+
+.mu-val {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.92rem;
+    white-space: nowrap;
+}
+
+.mu-hi { font-weight: 700; color: var(--text-primary); }
+
+.mu-lab {
+    text-align: center;
+    font-size: 0.72rem;
+    line-height: 1.25;
+}
+
+.mu-foot { margin-top: 0.55rem; }
+
+.mu-meet-title {
+    font-family: var(--font-sans);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 1.1rem 0 0.4rem;
+}
+
+.mu-meet-list { list-style: none; margin: 0; padding: 0; }
+
+.mu-meet {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.45rem;
+    align-items: baseline;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+}
+
+.mu-m-event { color: var(--text-primary); }
+
+.mu-m-winner { font-weight: 700; }
+
+.mu-m-score { font-variant-numeric: tabular-nums; }
+
+.mu-chip,
+.mu-nostats {
+    font-size: 0.68rem;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    border-radius: 999px;
+    padding: 0.05rem 0.4rem;
+}
+
+.mu-chip-hard { background: #dbe7ff; color: #1d4ed8; }
+.mu-chip-clay { background: #f6e4d4; color: #9a3412; }
+.mu-chip-grass { background: #d9f2e3; color: #166534; }
+
+.mu-nostats { background: transparent; border: 1px solid var(--border-strong); }
+
+.mu-skel { border-radius: 8px; margin: 0.45rem 0; }
+.mu-skel-head { height: 52px; }
+.mu-skel-record { height: 72px; }
+.mu-skel-row { height: 18px; }
+
+.mu-title { font-family: var(--font-serif); font-size: 1.8rem; line-height: 1.15; margin: 0.4rem 0; }
+
+@media (min-width: 768px) {
+    .mu-header,
+    .mu-record { max-width: 40rem; }
+    .mu-lower {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(16rem, 0.8fr);
+        column-gap: 2rem;
+        align-items: start;
+    }
+    .mu-filters,
+    .mu-stats,
+    .mu-never { grid-column: 1; }
+    .mu-meetings { grid-column: 2; grid-row: 1 / span 3; }
+    .mu-note-block { grid-column: 1; }
+    .mu-lower:not(:has(.mu-meetings)) .mu-filters,
+    .mu-lower:not(:has(.mu-meetings)) .mu-stats,
+    .mu-lower:not(:has(.mu-meetings)) .mu-never,
+    .mu-lower:not(:has(.mu-meetings)) .mu-note-block { grid-column: 1 / -1; }
+    .mu-who { font-size: 1.8rem; }
+}
+
+@media (min-width: 1280px) {
+    .mu-lower { grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 0.75fr); column-gap: 3rem; }
+    .mu-score { font-size: 4.2rem; }
 }

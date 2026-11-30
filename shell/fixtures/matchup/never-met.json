@@ -1,0 +1,49 @@
+{
+  "players": [
+    { "id": "31001", "name": "Emma Raducanu", "rank": 180, "country": "Great Britain" },
+    { "id": "31002", "name": "Sofia Kenin", "rank": 90, "country": "United States" }
+  ],
+  "record": { "a": 0, "b": 0, "bySurface": { "hard": { "a": 0, "b": 0 }, "clay": { "a": 0, "b": 0 }, "grass": { "a": 0, "b": 0 } } },
+  "lastMeeting": null,
+  "linked": true,
+  "statsThrough": "2026-05-25",
+  "recordAsOf": "2026-05-25",
+  "meetings": [],
+  "stats": {},
+  "tourAvg": {
+    "all:career": {
+      "a": {
+        "n": 42,
+        "pointsWonPct": 49,
+        "serviceGamesHeldPct": 74,
+        "returnGamesWonPct": 24,
+        "firstServeInPct": 60,
+        "firstServeWonPct": 66,
+        "secondServeWonPct": 48,
+        "returnPointsWonPct": 38,
+        "breakPointsWon": 40,
+        "breakPointsFaced": 120,
+        "breakPointsSaved": 70,
+        "breakPointsSaveFaced": 110,
+        "acesPerServiceGame": 0.18,
+        "doubleFaultsPerServiceGame": 0.21
+      },
+      "b": {
+        "n": 110,
+        "pointsWonPct": 50,
+        "serviceGamesHeldPct": 76,
+        "returnGamesWonPct": 25,
+        "firstServeInPct": 63,
+        "firstServeWonPct": 68,
+        "secondServeWonPct": 49,
+        "returnPointsWonPct": 37,
+        "breakPointsWon": 0,
+        "breakPointsFaced": 0,
+        "breakPointsSaved": 88,
+        "breakPointsSaveFaced": 140,
+        "acesPerServiceGame": 0.2,
+        "doubleFaultsPerServiceGame": 0.24
+      }
+    }
+  }
+}

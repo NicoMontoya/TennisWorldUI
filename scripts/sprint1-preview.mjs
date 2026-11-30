@@ -29,7 +29,7 @@ const TYPES = {
 export function classify(pathname) {
     const pathOnly = String(pathname || '/').split('?')[0];
     if (pathOnly === '/api' || pathOnly.startsWith('/api/')) return 'block-api';
-    if (SHELL.has(pathOnly) || /^\/t\/[^/]+$/.test(pathOnly) || /^\/p\/[^/]+$/.test(pathOnly)) return 'shell';
+    if (SHELL.has(pathOnly) || /^\/t\/[^/]+$/.test(pathOnly) || /^\/p\/[^/]+$/.test(pathOnly) || /^\/matchup\/[^/]+$/.test(pathOnly)) return 'shell';
     return 'file';
 }
 

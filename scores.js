@@ -30,6 +30,23 @@ const CATEGORY_TABS = Object.freeze([
     { id: 'mixed-doubles',  label: 'Mixed Doubles',   eventType: 'Mixed Doubles' },
 ]);
 
+function matchupCardPath(a, b) {
+    const id = (value) => {
+        const text = String(value == null ? '' : value).trim();
+        return /^[A-Za-z0-9_-]{1,64}$/.test(text) ? text : '';
+    };
+    const left = id(a);
+    const right = id(b);
+    if (!left || !right || left === right) return '';
+    const bothDigits = /^\d+$/.test(left) && /^\d+$/.test(right);
+    const order = bothDigits && Number(left) !== Number(right)
+        ? Number(left) - Number(right)
+        : (left < right ? -1 : left > right ? 1 : 0);
+    const pair = order <= 0 ? [left, right] : [right, left];
+    const encode = (value) => encodeURIComponent(value).replace(/-/g, '%2D');
+    return `/matchup/${encode(pair[0])}-${encode(pair[1])}`;
+}
+
 function parseEventType(value) {
     const t = String(value == null ? '' : value).trim();
     return EVENT_TYPES.indexOf(t) >= 0 ? t : null;
@@ -752,6 +769,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const card = el('article', 'smc smc-' + phase + (showLive ? ' smc-is-live' : '') + (isDone ? ' smc-is-done' : ''));
         if (key) card.dataset.matchKey = key;
         card.dataset.phase = phase;
+        if (m.player1Key && m.player2Key && matchupCardPath(m.player1Key, m.player2Key)) {
+            card.dataset.p1 = String(m.player1Key);
+            card.dataset.p2 = String(m.player2Key);
+            card.tabIndex = 0;
+            card.setAttribute('role', 'link');
+        }
 
         const head = el('div', 'smc-head');
         const kicker = el('div', 'smc-kicker');
@@ -1215,6 +1238,30 @@ document.addEventListener('DOMContentLoaded', () => {
             const next = parseDigestFilter(btn.dataset.filter);
             if (!next || next === digestFilter) return;
             setFilter(next);
+        });
+    }
+
+    const scoresList = document.getElementById('scoresList');
+    if (scoresList) {
+        scoresList.addEventListener('click', (event) => {
+            if (event.button != null && event.button !== 0) return;
+            if (event.target.closest('button, a, input, select, textarea')) return;
+            const card = event.target.closest('.smc[data-p1][data-p2]');
+            if (!card) return;
+            const href = matchupCardPath(card.dataset.p1, card.dataset.p2);
+            if (!href) return;
+            event.preventDefault();
+            event.stopPropagation();
+            window.location.assign(href);
+        });
+        scoresList.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            const card = event.target.closest('.smc[data-p1][data-p2]');
+            if (!card || event.target !== card) return;
+            const href = matchupCardPath(card.dataset.p1, card.dataset.p2);
+            if (!href) return;
+            event.preventDefault();
+            window.location.assign(href);
         });
     }
 
