@@ -51,7 +51,8 @@
       "n": 15,
       "a": {
         "n": 15,
-        "pointsWonPct": 51,
+        "svpt": 1000,
+        "pointsWonPct": 49,
         "serviceGamesHeldPct": 83,
         "returnGamesWonPct": 11,
         "firstServeInPct": 64,
@@ -67,7 +68,8 @@
       },
       "b": {
         "n": 15,
-        "pointsWonPct": 54,
+        "svpt": 1000,
+        "pointsWonPct": 51,
         "serviceGamesHeldPct": 89,
         "returnGamesWonPct": 17,
         "firstServeInPct": 60,

@@ -129,7 +129,7 @@ describe('matchup states', () => {
         expect(text).toContain('in 15 matches');
         const rows = faceOffRows(full.stats['all:career'].a, full.stats['all:career'].b);
         expect(rows.find((row) => row.label === 'Total points won %')).toEqual({
-            label: 'Total points won %', aText: '51%', bText: '54%', aHi: false, bHi: true,
+            label: 'Total points won %', aText: '49%', bText: '51%', aHi: false, bHi: true,
         });
         expect(rows.find((row) => row.label === '1st serve points won %').bText).toBe('80%');
         expect(rows.find((row) => row.label === 'Break points converted')).toMatchObject({
@@ -139,7 +139,7 @@ describe('matchup states', () => {
         });
         rows.forEach((row) => expect(text).toContain(row.label));
         const higher = walk(host).filter((node) => String(node.className).includes('mu-hi'));
-        expect(higher.map((node) => node.textContent)).toContain('54%');
+        expect(higher.map((node) => node.textContent)).toContain('51%');
         expect(higher.map((node) => node.textContent)).toContain('80%');
         const leaders = walk(host).filter((node) => node.className === 'mu-leader');
         expect(leaders.map((node) => node.textContent)).toEqual(['Jannik Sinner']);
@@ -225,7 +225,7 @@ describe('matchup states', () => {
         expect(footerCopy(1, '2026-05-25')).toBe('Serve stats from 1 match \u00b7 data through May 25, 2026');
         expect(footerCopy(15, '2026-05-25')).toBe('Serve stats from 15 matches \u00b7 data through May 25, 2026');
         expect(footerCopy(1, '')).toBe('Serve stats from 1 match');
-        const { text } = show({
+        const { host, text } = show({
             players: [
                 { id: '1', name: 'Ada Sample', rank: 40 },
                 { id: '2', name: 'Bea Sample', rank: 41 },
@@ -248,7 +248,31 @@ describe('matchup states', () => {
         }, { a: '1', b: '2' });
         expect(text).toContain('in 1 match');
         expect(text).toContain('in 4 matches');
-        expect(text).toContain('Serve stats from 1 match and 4 matches \u00b7 data through May 25, 2026');
+        const foot = walk(host).find((node) => node.className === 'mu-foot');
+        expect(foot.textContent).toBe('Tour averages from 1 match (Sample) and 4 (Sample) \u00b7 data through May 25, 2026');
+        const named = show({
+            players: [
+                { id: '21001', name: 'Lorenzo Musetti', rank: 18 },
+                { id: '21002', name: 'Felix Auger-Aliassime', rank: 14 },
+            ],
+            record: { a: 1, b: 1, bySurface: { hard: { a: 0, b: 1 }, clay: { a: 1, b: 0 } } },
+            meetings: [{
+                date: '2026-04-02', event: 'Monte Carlo', surface: 'clay', round: 'R16',
+                score: '6–4 3–6 6–3', winnerId: '21001', hasStats: true,
+            }],
+            stats: { 'all:career': { n: 1, a: { n: 1 }, b: { n: 1 } } },
+            tourAvg: {
+                'all:career': {
+                    a: { n: 12, pointsWonPct: 48 },
+                    b: { n: 9, pointsWonPct: 51 },
+                },
+            },
+            statsThrough: '2026-05-25',
+            recordAsOf: '2026-04-02',
+            linked: true,
+        }, { a: '21001', b: '21002' });
+        const namedFoot = walk(named.host).find((node) => node.className === 'mu-foot');
+        expect(namedFoot.textContent).toBe('Tour averages from 12 matches (Musetti) and 9 (Auger-Aliassime) \u00b7 data through May 25, 2026');
     });
 });
 
@@ -269,6 +293,11 @@ function assertRivalryIdentities(block) {
     expect(b.breakPointChances).toBe(a.breakPointsSaveFaced);
     expect(a.breakPointsFaced).toBeUndefined();
     expect(b.breakPointsFaced).toBeUndefined();
+    const aWon = a.svpt * servicePointsWon(a) / 100 + b.svpt * a.returnPointsWonPct / 100;
+    const share = (aWon / (a.svpt + b.svpt)) * 100;
+    expect(a.pointsWonPct).toBe(Math.round(share));
+    expect(b.pointsWonPct).toBe(100 - a.pointsWonPct);
+    expect(a.pointsWonPct + b.pointsWonPct).toBe(100);
 }
 
 describe('fixture serve and return identities', () => {
@@ -289,6 +318,8 @@ describe('fixture serve and return identities', () => {
         });
         expect(checked).toBeGreaterThan(0);
         assertRivalryIdentities(full.stats['all:career']);
+        expect(full.stats['all:career'].a.pointsWonPct).toBe(49);
+        expect(full.stats['all:career'].b.pointsWonPct).toBe(51);
     });
 });
 

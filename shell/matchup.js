@@ -177,10 +177,13 @@ export function footerCopy(n, iso) {
     return date ? `${phrase} \u00b7 data through ${date}` : phrase;
 }
 
-function footerLine(shared, aN, bN, iso) {
+function footerLine(mode, n, aN, bN, nameA, nameB, iso) {
+    if (mode === 'h2h') return footerCopy(n, iso);
+    const aCount = Number.isFinite(Number(aN)) ? Number(aN) : 0;
+    const bCount = Number.isFinite(Number(bN)) ? Number(bN) : 0;
+    const word = aCount === 1 ? 'match' : 'matches';
+    const phrase = `Tour averages from ${aCount} ${word} (${lastName(nameA)}) and ${bCount} (${lastName(nameB)})`;
     const date = formatLongDate(iso);
-    const count = shared == null ? `${matchCount(aN)} and ${matchCount(bN)}` : matchCount(shared);
-    const phrase = `Serve stats from ${count}`;
     return date ? `${phrase} \u00b7 data through ${date}` : phrase;
 }
 
@@ -470,7 +473,6 @@ export function presentMatchup(payload, options = {}) {
     const rows = active ? faceOffRows(aSide, bSide) : [];
     const aN = aSide && Number.isFinite(Number(aSide.n)) ? Number(aSide.n) : (mode === 'h2h' ? n : 0);
     const bN = bSide && Number.isFinite(Number(bSide.n)) ? Number(bSide.n) : (mode === 'h2h' ? n : 0);
-    const footerN = mode === 'h2h' ? n : (aN === bN ? aN : null);
     const leader = winsA === winsB ? '' : winsA > winsB ? 'a' : 'b';
     const last = data.lastMeeting && typeof data.lastMeeting === 'object'
         ? data.lastMeeting
@@ -503,7 +505,9 @@ export function presentMatchup(payload, options = {}) {
         rows,
         aSample: active ? sampleLabel(aN) : '',
         bSample: active ? sampleLabel(bN) : '',
-        footer: active ? footerLine(footerN, aN, bN, data.statsThrough) : '',
+        footer: active
+            ? footerLine(mode, n, aN, bN, players[0].name, players[1].name, data.statsThrough)
+            : '',
         meetings: mode === 'never' || mode === 'empty' ? [] : meetingRows(filtered, players),
         showMeetings: mode === 'h2h' || mode === 'tour' || mode === 'nostats',
     };
