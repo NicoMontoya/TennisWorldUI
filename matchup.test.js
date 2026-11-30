@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { renderPicks } from './shell/account.js';
 import { loadMatchup } from './shell/matchupClient.js';
@@ -130,16 +131,16 @@ describe('matchup states', () => {
         expect(rows.find((row) => row.label === 'Total points won %')).toEqual({
             label: 'Total points won %', aText: '51%', bText: '54%', aHi: false, bHi: true,
         });
-        expect(rows.find((row) => row.label === '1st serve points won %').bText).toBe('78%');
+        expect(rows.find((row) => row.label === '1st serve points won %').bText).toBe('80%');
         expect(rows.find((row) => row.label === 'Break points converted')).toMatchObject({
-            aText: '41/108 \u00b7 38%',
-            bText: '36/90 \u00b7 40%',
+            aText: '22/96 \u00b7 23%',
+            bText: '29/90 \u00b7 32%',
             bHi: true,
         });
         rows.forEach((row) => expect(text).toContain(row.label));
         const higher = walk(host).filter((node) => String(node.className).includes('mu-hi'));
         expect(higher.map((node) => node.textContent)).toContain('54%');
-        expect(higher.map((node) => node.textContent)).toContain('78%');
+        expect(higher.map((node) => node.textContent)).toContain('80%');
         const leaders = walk(host).filter((node) => node.className === 'mu-leader');
         expect(leaders.map((node) => node.textContent)).toEqual(['Jannik Sinner']);
         expect(text).toContain('No stats');
@@ -219,6 +220,76 @@ describe('matchup states', () => {
         expect(limited.textContent).toContain('Too many requests. Try again in 12s.');
         expect(presentLimited('').message).toBe('Too many requests. Try again in 60s.');
     });
+
+    it('pluralizes the stats footer the same way as in N matches', () => {
+        expect(footerCopy(1, '2026-05-25')).toBe('Serve stats from 1 match \u00b7 data through May 25, 2026');
+        expect(footerCopy(15, '2026-05-25')).toBe('Serve stats from 15 matches \u00b7 data through May 25, 2026');
+        expect(footerCopy(1, '')).toBe('Serve stats from 1 match');
+        const { text } = show({
+            players: [
+                { id: '1', name: 'Ada Sample', rank: 40 },
+                { id: '2', name: 'Bea Sample', rank: 41 },
+            ],
+            record: { a: 1, b: 0, bySurface: { hard: { a: 1, b: 0 } } },
+            meetings: [{
+                date: '2026-01-02', event: 'Auckland', surface: 'hard', round: 'R32',
+                score: '6–4 6–3', winnerId: '1', hasStats: true,
+            }],
+            stats: { 'all:career': { n: 1, a: { n: 1 }, b: { n: 1 } } },
+            tourAvg: {
+                'all:career': {
+                    a: { n: 1, pointsWonPct: 51 },
+                    b: { n: 4, pointsWonPct: 49 },
+                },
+            },
+            statsThrough: '2026-05-25',
+            recordAsOf: '2026-01-02',
+            linked: true,
+        }, { a: '1', b: '2' });
+        expect(text).toContain('in 1 match');
+        expect(text).toContain('in 4 matches');
+        expect(text).toContain('Serve stats from 1 match and 4 matches \u00b7 data through May 25, 2026');
+    });
+});
+
+function servicePointsWon(side) {
+    return (side.firstServeInPct * side.firstServeWonPct
+        + (100 - side.firstServeInPct) * side.secondServeWonPct) / 100;
+}
+
+function assertRivalryIdentities(block) {
+    const { a, b } = block;
+    expect(a.returnGamesWonPct).toBe(100 - b.serviceGamesHeldPct);
+    expect(b.returnGamesWonPct).toBe(100 - a.serviceGamesHeldPct);
+    expect(a.returnPointsWonPct).toBe(100 - servicePointsWon(b));
+    expect(b.returnPointsWonPct).toBe(100 - servicePointsWon(a));
+    expect(a.breakPointsWon).toBe(b.breakPointsSaveFaced - b.breakPointsSaved);
+    expect(a.breakPointChances).toBe(b.breakPointsSaveFaced);
+    expect(b.breakPointsWon).toBe(a.breakPointsSaveFaced - a.breakPointsSaved);
+    expect(b.breakPointChances).toBe(a.breakPointsSaveFaced);
+    expect(a.breakPointsFaced).toBeUndefined();
+    expect(b.breakPointsFaced).toBeUndefined();
+}
+
+describe('fixture serve and return identities', () => {
+    it('keeps head-to-head return stats as the complement of the other serve', () => {
+        const files = readdirSync(new URL('./shell/fixtures/matchup/', import.meta.url))
+            .filter((name) => name.endsWith('.json'));
+        expect(files.length).toBeGreaterThan(0);
+        let checked = 0;
+        files.forEach((name) => {
+            const payload = JSON.parse(read(`./shell/fixtures/matchup/${name}`));
+            const raw = read(`./shell/fixtures/matchup/${name}`);
+            expect(raw).not.toMatch(/breakPointsFaced/);
+            Object.values(payload.stats || {}).forEach((block) => {
+                if (!block || !block.a || !block.b || block.a.serviceGamesHeldPct == null) return;
+                assertRivalryIdentities(block);
+                checked += 1;
+            });
+        });
+        expect(checked).toBeGreaterThan(0);
+        assertRivalryIdentities(full.stats['all:career']);
+    });
 });
 
 describe('matchup client never calls upstream', () => {
@@ -275,9 +346,72 @@ describe('matchup client never calls upstream', () => {
         expect(read('./shell/matchupClient.js')).toMatch(/\/api\/matchup/);
         expect(read('./sw.js')).toMatch(/\/api\/matchup is public/);
         expect(read('./sw.js')).not.toMatch(/pathname === '\/api\/matchup'/);
+        const shell = read('./shell/sprint1.js');
+        expect(shell).not.toMatch(/^import .*matchupFixtures/m);
+        expect(shell).toMatch(/gateOpen\(\)\s*\?\s*import\('\.\/matchupFixtures\.js'\)/);
+        expect(shell).toMatch(/:\s*loadMatchup\(route\.pair\.a, route\.pair\.b\)/);
+        ['shell/matchup.js', 'shell/matchupView.js', 'shell/matchupClient.js', 'scores.js', 'sw.js'].forEach((file) => {
+            const src = read(`./${file}`);
+            expect(src).not.toMatch(/matchupFixtures|sinner-alcaraz|Wimbledon/);
+        });
+        expect(read('./sw.js')).not.toMatch(/fixtures\/matchup/);
+        expect(read('./sw.js')).toMatch(/pathname\.startsWith\('\/shell\/'\)/);
         const css = read('./shell/sprint1.css');
         expect(css.match(/\.mu-stats\s*\{([^}]*)\}/)[1]).not.toMatch(/overflow|max-height/);
         expect(css).toMatch(/\.mu-foot/);
+    });
+
+    it('does not put fixture matchup JSON in the service worker cache', async () => {
+        const listeners = {};
+        const opened = [];
+        const self = {
+            location: { origin: 'https://tennisworld.dev' },
+            addEventListener(type, fn) { listeners[type] = fn; },
+            skipWaiting() { return Promise.resolve(); },
+            clients: { claim() { return Promise.resolve(); } },
+        };
+        const caches = {
+            open(name) {
+                opened.push(name);
+                return Promise.resolve({
+                    put() { return Promise.resolve(); },
+                    match() { return Promise.resolve(undefined); },
+                });
+            },
+            keys() { return Promise.resolve([]); },
+            delete() { return Promise.resolve(true); },
+        };
+        vm.runInContext(read('./sw.js'), vm.createContext({
+            self,
+            caches,
+            fetch: () => Promise.resolve(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })),
+            URL,
+            Response,
+            console,
+        }));
+        let fixtureHandled;
+        listeners.fetch({
+            request: {
+                url: 'https://tennisworld.dev/shell/fixtures/matchup/sinner-alcaraz.json',
+                method: 'GET',
+                mode: 'same-origin',
+            },
+            respondWith(promise) { fixtureHandled = promise; },
+        });
+        expect(fixtureHandled).toBeUndefined();
+        expect(opened).toEqual([]);
+
+        let apiHandled;
+        listeners.fetch({
+            request: {
+                url: 'https://tennisworld.dev/api/matchup?a=33648&b=47275',
+                method: 'GET',
+                mode: 'same-origin',
+            },
+            respondWith(promise) { apiHandled = promise; },
+        });
+        await apiHandled;
+        expect(opened).toEqual(['tw-v56-api']);
     });
 });
 

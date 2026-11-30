@@ -36,7 +36,7 @@ export const STAT_ROWS = [
         label: 'Break points converted',
         kind: 'ratio',
         won: 'breakPointsWon',
-        total: 'breakPointsFaced',
+        total: 'breakPointChances',
     },
     {
         key: 'breakSaved',
@@ -166,18 +166,22 @@ export function tourAverageCopy(surface) {
     return `Not enough meetings for head-to-head stats. Showing each player's tour average on ${surfaceWord(surface)}.`;
 }
 
+function matchCount(n) {
+    const count = Number.isFinite(Number(n)) ? Number(n) : 0;
+    return `${count} ${count === 1 ? 'match' : 'matches'}`;
+}
+
 export function footerCopy(n, iso) {
     const date = formatLongDate(iso);
-    const count = Number.isFinite(Number(n)) ? Number(n) : 0;
-    if (!date) return `Serve stats from ${count} matches`;
-    return `Serve stats from ${count} matches \u00b7 data through ${date}`;
+    const phrase = `Serve stats from ${matchCount(n)}`;
+    return date ? `${phrase} \u00b7 data through ${date}` : phrase;
 }
 
 function footerLine(shared, aN, bN, iso) {
     const date = formatLongDate(iso);
-    const count = shared == null ? `${aN} and ${bN}` : shared;
-    if (!date) return `Serve stats from ${count} matches`;
-    return `Serve stats from ${count} matches \u00b7 data through ${date}`;
+    const count = shared == null ? `${matchCount(aN)} and ${matchCount(bN)}` : matchCount(shared);
+    const phrase = `Serve stats from ${count}`;
+    return date ? `${phrase} \u00b7 data through ${date}` : phrase;
 }
 
 export function recordAsOfCopy(iso) {
@@ -398,8 +402,7 @@ function meetingRows(meetings, players) {
 }
 
 function sampleLabel(n) {
-    const count = Number.isFinite(Number(n)) ? Number(n) : 0;
-    return `in ${count} ${count === 1 ? 'match' : 'matches'}`;
+    return `in ${matchCount(n)}`;
 }
 
 export function presentLoading() {
