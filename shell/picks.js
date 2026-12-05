@@ -59,6 +59,13 @@ export function accuracyLabel(points, graded) {
     return `${Math.round(value * 100)}%`;
 }
 
+// One point is "1 pt". Every other count, including zero, is "N pts".
+export function pointsLabel(points) {
+    const n = Number(points);
+    const value = Number.isFinite(n) ? n : 0;
+    return value === 1 ? '1 pt' : `${value} pts`;
+}
+
 export function retryAfterSeconds(header, now = Date.now()) {
     if (header == null || header === '') return null;
     const text = String(header).trim();
@@ -188,6 +195,8 @@ export function readLeaderboardPayload(data) {
             displayName: displayNameOf(row.displayName),
             points: Number.isFinite(points) ? points : 0,
             graded: Number.isFinite(graded) ? graded : 0,
+            // Only the boolean the server sets on the caller's own row. Names are not compared.
+            isMe: row.isMe === true,
         };
     }).filter(Boolean);
 }
@@ -249,7 +258,7 @@ export function tallyPicks(rows) {
 export function meRecordLine(rows) {
     if (!rows || !rows.length) return '';
     const tally = tallyPicks(rows);
-    return `${tally.correct}\u2013${tally.wrong} \u00b7 ${tally.points} pts`;
+    return `${tally.correct}\u2013${tally.wrong} \u00b7 ${pointsLabel(tally.points)}`;
 }
 
 function pickedName(match, playerKey) {
@@ -294,7 +303,6 @@ export function presentPicks(state, options = {}) {
     const loading = phase === 'idle' || phase === 'loading';
     const mineRows = Array.isArray(source.mine) ? source.mine : [];
     const tally = tallyPicks(mineRows);
-    const myName = typeof options.displayName === 'string' ? options.displayName.trim() : '';
     const boardRows = (Array.isArray(source.board) ? source.board : []).map((row) => ({
         rank: row.rank,
         displayName: row.displayName,
@@ -302,8 +310,8 @@ export function presentPicks(state, options = {}) {
         graded: row.graded,
         accuracy: accuracyOf(row.points, row.graded),
         accuracyLabel: accuracyLabel(row.points, row.graded),
-        pointsLabel: `${row.points} pts`,
-        mine: Boolean(myName) && row.displayName === myName,
+        pointsLabel: pointsLabel(row.points),
+        mine: row.isMe === true,
     }));
     const groups = groupOpenMatches(source.open).map((group) => ({
         key: group.key,
@@ -344,7 +352,7 @@ export function presentPicks(state, options = {}) {
         mine: {
             showRecord: ready && mineRows.length > 0,
             record: `${tally.correct}\u2013${tally.wrong}`,
-            points: `${tally.points} pts`,
+            points: pointsLabel(tally.points),
             rows: mineRows.map(mineRowView),
             empty: ready && !mineRows.length ? PICKS_COPY.emptyMine : '',
         },
@@ -603,7 +611,7 @@ export function sampleBoard(now) {
         }),
         board: readLeaderboardPayload([
             { rank: 1, displayName: 'Jordan Sample', points: 5, graded: 6 },
-            { rank: 2, displayName: 'Sample Member', points: 3, graded: 4 },
+            { rank: 2, displayName: 'Sample Member', points: 3, graded: 4, isMe: true },
             { rank: 3, displayName: '', points: 2, graded: 5 },
             { rank: 4, displayName: 'Blake Fixture', points: 1, graded: 4 },
         ]),
@@ -788,7 +796,7 @@ export const PICKS_API_FIXTURES = {
         ],
     },
     leaderboard: [
-        { rank: 1, displayName: 'Ada', points: 4, graded: 5 },
+        { rank: 1, displayName: 'Ada', points: 4, graded: 5, isMe: true },
         { rank: 1, displayName: '', points: 4, graded: 5 },
         { rank: 3, displayName: 'Nico', points: 1, graded: 3 },
     ],
