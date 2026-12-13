@@ -707,7 +707,6 @@ function picksView(account, route) {
         segment: route.board,
         now: Date.now(),
         timeZone: zone(),
-        displayName: account.displayName,
     });
 }
 

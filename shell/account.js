@@ -1,6 +1,6 @@
 // DOM for /me and /picks. User strings are assigned with textContent only.
 
-import { PICK_SEGMENTS, PICKS_COPY } from './picks.js';
+import { PICK_SEGMENTS, PICKS_COPY, pointsLabel } from './picks.js';
 import { GATE_COPY, guestLine } from './viewModel.js';
 
 function el(tag, className, text) {
@@ -372,7 +372,7 @@ function fillBoardRow(node, row) {
     node.appendChild(el('span', 's1-board-rank', String(row.rank)));
     node.appendChild(el('span', 's1-board-name', row.displayName || ''));
     const score = el('span', 's1-board-score');
-    score.appendChild(el('span', 's1-board-points', row.pointsLabel || `${row.points} pts`));
+    score.appendChild(el('span', 's1-board-points', row.pointsLabel || pointsLabel(row.points)));
     if (row.accuracyLabel) score.appendChild(el('span', 's1-board-acc', row.accuracyLabel));
     node.appendChild(score);
 }
