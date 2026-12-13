@@ -8,11 +8,13 @@
 //
 // Bump CACHE_VERSION to force all clients to re-install.
 
-const CACHE_VERSION  = 'tw-v56';
+const CACHE_VERSION  = 'tw-v57';
 const SHELL_CACHE    = CACHE_VERSION + '-shell';
 const API_CACHE      = CACHE_VERSION + '-api';
 
-// Assets to precache on install (app shell)
+// Assets to precache on install (app shell).
+// `/` is the mobile shell (Today). This version bump drops the cached
+// desktop document that used to live at that URL.
 const SHELL_ASSETS = [
     '/',
     '/index.html',
