@@ -16,7 +16,7 @@ export const PICKS_COPY = {
     lockedError: 'That match is locked.',
     saveError: "Couldn't save your pick. Try again.",
     saveHeld: "Couldn't save this pick.",
-    boardPaused: "Picks are open, but they don't count on the leaderboard yet.",
+    boardPaused: "The leaderboard is paused. Picks on matches that finish during the pause won't count.",
     pausedAll: 'Picks are paused while we update the schedule.',
     pausedAtp: 'ATP picks are paused while we update the schedule.',
     pausedWta: 'WTA picks are paused while we update the schedule.',

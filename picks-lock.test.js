@@ -7,6 +7,7 @@ import {
     actionFromSave,
     lockLabel,
     presentPicks,
+    readLeaderboardPayload,
     readMinePayload,
     readOpenPayload,
     readPausedTours,
@@ -221,6 +222,62 @@ describe('new API pause, counts, and save codes', () => {
         expect(board.countingPaused).toBe(true);
         expect(board.data[0].displayName).toBe('Ada');
         expect(board.data.countingPaused).toBeUndefined();
+
+        const nested = await loadLeaderboard({
+            fetch: async () => jsonResponse({
+                ok: true,
+                data: [{ rank: 1, displayName: 'Ada', points: 4, graded: 5, countingPaused: true }],
+            }),
+        });
+        expect(nested.countingPaused).toBe(false);
+        expect(nested.data[0].displayName).toBe('Ada');
+    });
+
+    it('never shows No results yet on a paused leaderboard, including an empty board', async () => {
+        const loaded = await loadMemberPicks({
+            fetch: async (url) => {
+                if (url === '/api/picks/open') {
+                    return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.open });
+                }
+                if (url === '/api/picks/mine') {
+                    return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.mine });
+                }
+                return jsonResponse({ ok: true, data: [], countingPaused: true });
+            },
+        });
+        const { view, host } = render(loaded.state, 'leaders');
+        expect(view.board.notice).toBe(PICKS_COPY.boardPaused);
+        expect(view.board.empty).toBe('');
+        expect(host.textContent).toContain(PICKS_COPY.boardPaused);
+        expect(host.textContent).not.toContain('No results yet');
+        expect(host.textContent).not.toContain(PICKS_COPY.emptyBoard);
+    });
+
+    it('shows uncounted pick labels from counts even after countingPaused is false', () => {
+        const mine = readMinePayload({
+            picks: [
+                { ...PICKS_API_FIXTURES.mine.picks[0], counts: false },
+                { ...PICKS_API_FIXTURES.mine.picks[1], counts: false },
+            ],
+        });
+        const { view, host } = render({
+            phase: 'ready',
+            open: [],
+            mine,
+            board: readLeaderboardPayload(PICKS_API_FIXTURES.leaderboard),
+            errors: {},
+            countingPaused: false,
+        }, 'mine');
+        expect(view.mine.rows[0].label).toBe('Correct \u00b7 Not counted');
+        expect(view.mine.rows[0].extra).toBe('');
+        expect(view.mine.rows[1].label).toBe('Wrong \u00b7 Not counted');
+        expect(host.textContent).toContain('Correct \u00b7 Not counted');
+        expect(host.textContent).toContain('Wrong \u00b7 Not counted');
+        expect(host.textContent).not.toContain('+1');
+        expect(readFileSync(new URL('./shell/picks.js', import.meta.url), 'utf8'))
+            .toMatch(/row\.counts === false/);
+        expect(readFileSync(new URL('./shell/picks.js', import.meta.url), 'utf8'))
+            .not.toMatch(/countingPaused[\s\S]{0,80}Not counted|Not counted[\s\S]{0,80}countingPaused/);
     });
 
     it('shows the paused leaderboard notice and keeps the Leaderboard tab', async () => {
@@ -244,8 +301,8 @@ describe('new API pause, counts, and save codes', () => {
         });
         expect(loaded.state.countingPaused).toBe(true);
         const { view, host } = render(loaded.state, 'leaders');
-        expect(view.board.notice).toBe("Picks are open, but they don't count on the leaderboard yet.");
-        expect(host.textContent).toContain("Picks are open, but they don't count on the leaderboard yet.");
+        expect(view.board.notice).toBe("The leaderboard is paused. Picks on matches that finish during the pause won't count.");
+        expect(host.textContent).toContain("The leaderboard is paused. Picks on matches that finish during the pause won't count.");
         expect(host.textContent).toContain('Leaderboard');
         expect(host.textContent).not.toContain('Ada');
         expect(host.textContent).not.toContain('Nico');
@@ -253,7 +310,7 @@ describe('new API pause, counts, and save codes', () => {
         expect(host.textContent).not.toContain('No results yet');
         const notice = walk(host).find((node) => node.getAttribute && node.getAttribute('role') === 'status');
         expect(notice.className).toBe('s1-note');
-        expect(notice.textContent).toBe("Picks are open, but they don't count on the leaderboard yet.");
+        expect(notice.textContent).toBe("The leaderboard is paused. Picks on matches that finish during the pause won't count.");
         const tab = walk(host).find((node) => node.textContent === 'Leaderboard');
         expect(tab.getAttribute('data-board')).toBe('leaders');
         expect(tab.disabled).toBe(false);
