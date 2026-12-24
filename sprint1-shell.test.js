@@ -578,6 +578,40 @@ describe('player and tournament links', () => {
         expect(unresolved.player.missing).toBe(true);
         expect(unresolved.player.name).toBeUndefined();
     });
+
+    it('uses the empty copy and a way back without repeating the typed id', () => {
+        const app = read('./shell/sprint1.js');
+        expect(app).toMatch(/Nothing to show for this player yet\./);
+        expect(app).toMatch(/See rankings/);
+        expect(app).toMatch(/Nothing to show for this tournament yet\./);
+        expect(app).toMatch(/See schedule/);
+        expect(read('./shell/router.js')).toMatch(/Which player\?/);
+        expect(read('./shell/router.js')).toMatch(/Which tournament\?/);
+        expect(app).not.toMatch(/No player for that link/);
+        expect(app).not.toMatch(/No tournament for that link/);
+        expect(app).not.toMatch(/innerHTML|insertAdjacentHTML/);
+        const missing = buildView({
+            data: {
+                mode: 'live',
+                now: NOW,
+                fetchedAt: null,
+                stale: false,
+                error: null,
+                neverHadData: false,
+                tournaments: [],
+                matches: [],
+                players: [],
+                meetings: [],
+                gates: [],
+            },
+            route: parseLocation('/p/atp/83795', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(missing.player.missing).toBe(true);
+        expect(JSON.stringify(missing.player)).not.toContain('83795');
+    });
 });
 
 describe('preview server and cache boundaries', () => {

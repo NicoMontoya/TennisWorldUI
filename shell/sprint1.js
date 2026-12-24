@@ -559,8 +559,14 @@ function renderTournament(host, model) {
     }
     if (!tournament || tournament.missing) {
         host.appendChild(el('h1', 's1-title', 'Tournament'));
-        host.appendChild(el('p', 's1-empty', model.updating ? SCHEDULE_UPDATING : 'No tournament for that link.'));
-        host.appendChild(link('s1-hit', 'Today', todayHref(currentRoute()), 'view'));
+        host.appendChild(el('p', 's1-empty', 'Nothing to show for this tournament yet.'));
+        host.appendChild(link('s1-hit', 'See schedule', hrefFor({
+            ...currentRoute(),
+            view: 'schedule',
+            entityId: null,
+            matchId: null,
+            legacyEntity: false,
+        }, location.pathname), 'view'));
         return;
     }
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample'));
@@ -628,8 +634,14 @@ function renderPlayer(host, model) {
     }
     if (!player || player.missing) {
         host.appendChild(el('h1', 's1-title', 'Player'));
-        host.appendChild(el('p', 's1-empty', model.updating ? SCHEDULE_UPDATING : 'No player for that link.'));
-        host.appendChild(link('s1-hit', 'Today', todayHref(currentRoute()), 'view'));
+        host.appendChild(el('p', 's1-empty', 'Nothing to show for this player yet.'));
+        host.appendChild(link('s1-hit', 'See rankings', hrefFor({
+            ...currentRoute(),
+            view: 'rankings',
+            entityId: null,
+            matchId: null,
+            legacyEntity: false,
+        }, location.pathname), 'view'));
         return;
     }
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample'));
