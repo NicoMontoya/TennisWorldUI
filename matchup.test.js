@@ -522,7 +522,7 @@ describe('matchup client never calls upstream', () => {
             respondWith(promise) { apiHandled = promise; },
         });
         await apiHandled;
-        expect(opened).toEqual(['tw-v57-api']);
+        expect(opened).toEqual(['tw-v61-api']);
     });
 });
 

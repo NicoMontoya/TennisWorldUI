@@ -7,7 +7,7 @@ import { loadLiveFeed } from './liveFeed.js';
 import { buildMatchRow, chipModifier } from './matchRow.js';
 import { applyNav, planClick } from './navPlan.js';
 import { sampleFixturesAllowed } from './previewGate.js';
-import { hrefFor, parseLocation, safeId } from './router.js';
+import { hrefFor, parseLocation, resolveLegacyEntity, safeId } from './router.js';
 import { renderMe, renderPicks, syncMinePin } from './account.js';
 import {
     actionFromSave,
@@ -132,6 +132,15 @@ function currentRoute() {
     const route = parseLocation(location.pathname, location.search);
     route.pushed = Boolean(history.state && history.state.pushed);
     return route;
+}
+
+function replaceLegacyHref(href) {
+    const current = `${location.pathname}${location.search}`;
+    if (!href || href === current) return;
+    const state = history.state && history.state.tw
+        ? history.state
+        : { tw: true, scrollY: 0, sheet: false, pushed: false, navDepth: 0 };
+    history.replaceState(state, '', href);
 }
 
 function cooldownLeft() {
@@ -544,9 +553,20 @@ function renderCard(card, sample) {
 function renderTournament(host, model) {
     const tournament = model.tournament;
     host.appendChild(button('s1-back s1-hit', 'Back', 'back'));
+    if (model.choice) {
+        renderChoice(host, model.choice);
+        return;
+    }
     if (!tournament || tournament.missing) {
         host.appendChild(el('h1', 's1-title', 'Tournament'));
-        host.appendChild(el('p', 's1-empty', model.updating ? SCHEDULE_UPDATING : 'No tournament for that link.'));
+        host.appendChild(el('p', 's1-empty', 'Nothing to show for this tournament yet.'));
+        host.appendChild(link('s1-hit', 'See schedule', hrefFor({
+            ...currentRoute(),
+            view: 'schedule',
+            entityId: null,
+            matchId: null,
+            legacyEntity: false,
+        }, location.pathname), 'view'));
         return;
     }
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample'));
@@ -582,6 +602,16 @@ function renderTournament(host, model) {
     host.appendChild(drawHost);
 }
 
+function renderChoice(host, choice) {
+    host.appendChild(el('h1', 's1-title', choice.heading));
+    (choice.choices || []).forEach((row) => {
+        const item = el('div', 's1-choice');
+        item.appendChild(link('s1-hit', row.name, row.href, 'view'));
+        item.appendChild(el('p', 's1-note', row.tour));
+        host.appendChild(item);
+    });
+}
+
 function renderForm(host, label, form) {
     const wrap = el('div', 's1-form');
     wrap.appendChild(el('span', 's1-note', label));
@@ -598,9 +628,20 @@ function renderForm(host, label, form) {
 function renderPlayer(host, model) {
     const player = model.player;
     host.appendChild(button('s1-back s1-hit', 'Back', 'back'));
+    if (model.choice) {
+        renderChoice(host, model.choice);
+        return;
+    }
     if (!player || player.missing) {
         host.appendChild(el('h1', 's1-title', 'Player'));
-        host.appendChild(el('p', 's1-empty', model.updating ? SCHEDULE_UPDATING : 'No player for that link.'));
+        host.appendChild(el('p', 's1-empty', 'Nothing to show for this player yet.'));
+        host.appendChild(link('s1-hit', 'See rankings', hrefFor({
+            ...currentRoute(),
+            view: 'rankings',
+            entityId: null,
+            matchId: null,
+            legacyEntity: false,
+        }, location.pathname), 'view'));
         return;
     }
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample'));
@@ -1012,13 +1053,28 @@ async function paint() {
     if (!allowed && !liveFeed) renderSkeleton();
     const data = await shellData(allowed, route);
     if (token !== paintToken) return;
+    let activeRoute = route;
+    let choice = null;
+    if (route.tourCase && !route.invalidEntity && route.entityId) {
+        replaceLegacyHref(hrefFor(route, location.pathname));
+    }
+    if (route.legacyEntity) {
+        const resolved = resolveLegacyEntity(route, data);
+        if (resolved.status === 'replace') {
+            replaceLegacyHref(resolved.href);
+            activeRoute = resolved.route;
+        } else if (resolved.status === 'choice') {
+            choice = resolved;
+        }
+    }
     const model = buildView({
         data,
-        route,
+        route: activeRoute,
         now: data.now,
         timeZone: zone(),
         viewer: viewerFromSession(account),
     });
+    model.choice = choice;
     renderBanner(model);
     renderStale(model);
     if (careerChart) {

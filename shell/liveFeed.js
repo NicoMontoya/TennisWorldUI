@@ -100,8 +100,9 @@ function tournamentTier(rows) {
 function playerRecord(players, key, name, tour) {
     const id = routeToken(key);
     if (!id) return null;
-    if (!players.has(id)) {
-        players.set(id, {
+    const mapKey = `${tour}:${id}`;
+    if (!players.has(mapKey)) {
+        players.set(mapKey, {
             id,
             tour,
             name: String(name || '').trim(),
@@ -113,8 +114,8 @@ function playerRecord(players, key, name, tour) {
             surfaces: null,
             career: [],
         });
-    } else if (name && !players.get(id).name) {
-        players.get(id).name = String(name).trim();
+    } else if (name && !players.get(mapKey).name) {
+        players.get(mapKey).name = String(name).trim();
     }
     return id;
 }
@@ -162,8 +163,9 @@ export function normalizeFixtures(fixtureRows, liveRows) {
         const p2 = playerRecord(players, row.player2Key, row.player2Name, tour);
         const winner = winnerKey(live) || winnerKey(row);
 
-        if (!tournaments.has(tournamentId)) {
-            tournaments.set(tournamentId, {
+        const tournamentKey = `${tour}:${tournamentId}`;
+        if (!tournaments.has(tournamentKey)) {
+            tournaments.set(tournamentKey, {
                 id: tournamentId,
                 tour,
                 name: String(row.tournamentName || '').trim(),
@@ -176,7 +178,7 @@ export function normalizeFixtures(fixtureRows, liveRows) {
                 rows: [],
             });
         }
-        const tournament = tournaments.get(tournamentId);
+        const tournament = tournaments.get(tournamentKey);
         tournament.rows.push(row);
         if (day && (!tournament.startDate || day < tournament.startDate)) tournament.startDate = day;
         if (day && (!tournament.endDate || day > tournament.endDate)) tournament.endDate = day;
@@ -185,6 +187,7 @@ export function normalizeFixtures(fixtureRows, liveRows) {
         matches.push({
             id,
             tournamentId,
+            tour,
             roundId: Number.isFinite(Number(row.roundId)) ? Number(row.roundId) : null,
             roundName: row.round == null ? '' : String(row.round),
             slotIndex: index,

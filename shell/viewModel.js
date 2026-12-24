@@ -81,8 +81,21 @@ export function viewerFromUser(user) {
     };
 }
 
+function tourKey(tour) {
+    return tour === 'WTA' ? 'WTA' : 'ATP';
+}
+
 function playersById(players) {
-    return new Map((players || []).map((player) => [player.id, player]));
+    const map = new Map();
+    (players || []).forEach((player) => {
+        if (!player || player.id == null) return;
+        map.set(`${tourKey(player.tour)}:${player.id}`, player);
+    });
+    map.lookup = (id, tour) => {
+        if (tour !== 'ATP' && tour !== 'WTA') return null;
+        return map.get(`${tour}:${id}`) || null;
+    };
+    return map;
 }
 
 function playerSide(player, seed, route) {
@@ -94,7 +107,13 @@ function playerSide(player, seed, route) {
         name: player.name,
         seed: seed || '',
         rank: player.rank != null ? `#${player.rank}` : '',
-        href: hrefFor({ ...route, view: 'player', entityId: player.id, matchId: null }, route.fileMode ? '/sprint1.html' : '/today'),
+        href: hrefFor({
+            ...route,
+            view: 'player',
+            entityId: player.id,
+            tour: player.tour || route.tour,
+            matchId: null,
+        }, route.fileMode ? '/sprint1.html' : '/today'),
     };
 }
 
@@ -128,8 +147,8 @@ function matchRow(match, tournament, players, route, now, timeZone) {
     const timed = hasStartsAt(match);
     const local = timed ? formatStartLocal(match.startsAtUtc, timeZone) : null;
     const tba = formatTbaLabel(match.date, timeZone);
-    const p1 = players.get(match.player1Id);
-    const p2 = players.get(match.player2Id);
+    const p1 = players.lookup(match.player1Id, tournament.tour);
+    const p2 = players.lookup(match.player2Id, tournament.tour);
     const score = (phase === 'final' || phase === 'live') ? scoreLine(match) : '';
     let primary = '';
     let timeMuted = false;
@@ -163,7 +182,7 @@ function matchRow(match, tournament, players, route, now, timeZone) {
         : '';
     return {
         id: match.id,
-        href: rivalry || hrefFor({ ...route, view: 'tournament', entityId: tournament.id, matchId: match.id }, route.fileMode ? '/sprint1.html' : '/today'),
+        href: rivalry || hrefFor({ ...route, view: 'tournament', entityId: tournament.id, tour: tournament.tour || route.tour, matchId: match.id }, route.fileMode ? '/sprint1.html' : '/today'),
         nav: rivalry ? 'view' : 'sheet',
         context: rivalry && upcomingPhase ? {
             event: tournament.name,
@@ -198,6 +217,7 @@ function groupHref(tournament, route) {
         ...route,
         view: 'tournament',
         entityId: tournament.id,
+        tour: tournament.tour || route.tour,
         matchId: null,
         tab: 'matches',
         round: 'all',
@@ -300,6 +320,7 @@ function cardModel(tournament, matches, route, now, timeZone) {
             ...route,
             view: 'tournament',
             entityId: tournament.id,
+            tour: tournament.tour || route.tour,
             matchId: null,
             tab: 'matches',
             round: 'all',
@@ -351,8 +372,8 @@ function formStrip(player) {
 
 function sheetModel(match, tournament, players, meetings, route, now, timeZone) {
     const row = matchRow(match, tournament, players, route, now, timeZone);
-    const p1 = players.get(match.player1Id);
-    const p2 = players.get(match.player2Id);
+    const p1 = players.lookup(match.player1Id, tournament.tour);
+    const p2 = players.lookup(match.player2Id, tournament.tour);
     return {
         ...row,
         title: `${row.p1.name} vs ${row.p2.name}`,
@@ -369,8 +390,8 @@ function drawModel(tournament, matches, players, now) {
     const groups = new Map();
     matches.forEach((match) => {
         const phase = deriveMatchPhase(match, now);
-        const p1 = players.get(match.player1Id);
-        const p2 = players.get(match.player2Id);
+        const p1 = players.lookup(match.player1Id, tournament.tour);
+        const p2 = players.lookup(match.player2Id, tournament.tour);
         const row = {
             roundId: match.roundId,
             roundName: match.roundName || '',
@@ -563,17 +584,24 @@ function rankingsModel(data, route, players) {
     };
 }
 
+function tournamentOnTour(data, tournamentId, tour) {
+    return (data.tournaments || []).find((item) => item.id === tournamentId && item.tour === tour) || null;
+}
+
 function playerModel(data, route, players, now, timeZone) {
-    const player = players.get(route.entityId);
+    const player = players.lookup(route.entityId, route.tour);
     if (!player) return null;
-    const related = (data.matches || []).filter((match) => match.player1Id === player.id || match.player2Id === player.id);
+    const related = (data.matches || []).filter((match) => {
+        if (match.player1Id !== player.id && match.player2Id !== player.id) return false;
+        return Boolean(tournamentOnTour(data, match.tournamentId, player.tour));
+    });
     const next = related
         .map((match) => ({ match, phase: deriveMatchPhase(match, now) }))
         .filter((item) => item.phase === 'live' || item.phase === 'upcoming' || item.phase === 'scheduled')
         .sort((a, b) => compareMatchOrder(a.match, b.match, timeZone))[0];
     let nextRow = null;
     if (next) {
-        const tournament = (data.tournaments || []).find((item) => item.id === next.match.tournamentId);
+        const tournament = tournamentOnTour(data, next.match.tournamentId, player.tour);
         if (tournament) nextRow = matchRow(next.match, tournament, players, route, now, timeZone);
     }
     const recent = related
@@ -581,20 +609,20 @@ function playerModel(data, route, players, now, timeZone) {
         .sort((a, b) => compareMatchOrder(b, a, timeZone))
         .slice(0, 5)
         .map((match) => {
-            const tournament = data.tournaments.find((item) => item.id === match.tournamentId);
+            const tournament = tournamentOnTour(data, match.tournamentId, player.tour);
             const opponentId = match.player1Id === player.id ? match.player2Id : match.player1Id;
-            const opponent = players.get(opponentId);
+            const opponent = players.lookup(opponentId, player.tour);
             const won = match.winnerId === player.id;
             return {
                 text: `${won ? 'W' : 'L'} vs ${opponent ? opponent.name : 'Player'} · ${scoreLine(match)} · ${tournament ? tournament.name : ''}`,
             };
         });
     const opponent = next
-        ? players.get(next.match.player1Id === player.id ? next.match.player2Id : next.match.player1Id)
+        ? players.lookup(next.match.player1Id === player.id ? next.match.player2Id : next.match.player1Id, player.tour)
         : null;
     const meetingOpponent = opponent || [...(data.meetings || [])]
         .filter((meeting) => meeting.player1Id === player.id || meeting.player2Id === player.id)
-        .map((meeting) => players.get(meeting.player1Id === player.id ? meeting.player2Id : meeting.player1Id))
+        .map((meeting) => players.lookup(meeting.player1Id === player.id ? meeting.player2Id : meeting.player1Id, player.tour))
         .find(Boolean);
     return {
         id: player.id,
@@ -614,10 +642,11 @@ function playerModel(data, route, players, now, timeZone) {
 }
 
 function tournamentModel(data, route, players, now, timeZone) {
-    const tournament = (data.tournaments || []).find((item) => item.id === route.entityId);
+    if (route.tour !== 'ATP' && route.tour !== 'WTA') return { missing: true };
+    const tournament = (data.tournaments || []).find((item) => item.id === route.entityId && item.tour === route.tour);
     if (!tournament) return { missing: true };
     const matches = (data.matches || [])
-        .filter((match) => match.tournamentId === tournament.id)
+        .filter((match) => match.tournamentId === tournament.id && (!match.tour || match.tour === tournament.tour))
         .sort((a, b) => compareStatusOrder(a, b));
     const rows = matches.map((match) => matchRow(match, tournament, players, route, now, timeZone));
     const rounds = [...new Set(rows.map((row) => row.roundId))];
@@ -715,7 +744,8 @@ export function buildView({ data, route, now, timeZone, viewer }) {
             displayName: signedIn ? viewer.displayName : '',
             follows: signedIn && member
                 ? (viewer.follows || []).map((favorite) => {
-                    const player = [...players.values()].find((item) => item.id === favorite.playerKey);
+                    const player = [...players.values()].find((item) => item.id === favorite.playerKey && item.tour === route.tour)
+                        || [...players.values()].find((item) => item.id === favorite.playerKey);
                     return {
                         name: player ? player.name : favorite.name,
                         href: player ? playerSide(player, '', baseRoute).href : '',

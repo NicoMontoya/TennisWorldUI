@@ -8,7 +8,7 @@
 //
 // Bump CACHE_VERSION to force all clients to re-install.
 
-const CACHE_VERSION  = 'tw-v57';
+const CACHE_VERSION  = 'tw-v61';
 const SHELL_CACHE    = CACHE_VERSION + '-shell';
 const API_CACHE      = CACHE_VERSION + '-api';
 
@@ -113,6 +113,13 @@ self.addEventListener('fetch', function (event) {
         return;
     }
 
+    // Player and tournament pages: return the server response as-is, including
+    // a 404. Use the saved copy only when the network request itself fails.
+    if (url.pathname.startsWith('/p/') || url.pathname.startsWith('/t/')) {
+        event.respondWith(entityPageFromNetwork(event.request, SHELL_CACHE));
+        return;
+    }
+
     // HTML pages: network-first (always fresh, fall back to cache offline)
     if (url.pathname.endsWith('.html') || url.pathname === '/') {
         event.respondWith(networkFirstWithCache(event.request, SHELL_CACHE));
@@ -173,6 +180,28 @@ async function cacheFirstWithNetwork(request, cacheName) {
     const response = await fetch(request);
     if (response.ok) cache.put(request, response.clone());
     return response;
+}
+
+/**
+ * Player and tournament navigations keep the server status and body.
+ * A 404 is not replaced by a previously cached shell.
+ */
+async function entityPageFromNetwork(request, cacheName) {
+    const cache = await caches.open(cacheName);
+    try {
+        const response = request.mode === 'navigate'
+            ? await cleanFetch(request)
+            : await fetch(request);
+        if (response.ok) cache.put(request, response.clone());
+        return response;
+    } catch (_) {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        return new Response(
+            JSON.stringify({ ok: false, error: 'Offline — no cached data available.' }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } }
+        );
+    }
 }
 
 /**
