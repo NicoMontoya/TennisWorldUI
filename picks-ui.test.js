@@ -12,6 +12,7 @@ import {
     displayNameOf,
     emptyBoardState,
     lockLabel,
+    matchSubline,
     meRecordLine,
     pointsLabel,
     presentPicks,
@@ -505,6 +506,35 @@ describe('picks segment stays on back', () => {
         expect(walk(host).some((node) => node.tagName === 'SCRIPT')).toBe(false);
         expect(read('shell/picks.js')).not.toMatch(/displayName === myName|options\.displayName/);
         expect(read('shell/sprint1.js')).not.toMatch(/displayName: account\.displayName/);
+    });
+});
+
+describe('picks card start times', () => {
+    const phoenix = 'America/Phoenix';
+    const now = Date.parse('2026-01-01T19:00:00.000Z'); // 12:00 PM Phoenix
+
+    it('names today, tomorrow, a later day, and a start just after local midnight', () => {
+        expect(matchSubline({ round: 'Final', startsAtUtc: '2026-01-01T21:30:00.000Z' }, phoenix, now))
+            .toBe('Final · Today, 2:30 PM');
+        expect(matchSubline({ round: 'Final', startsAtUtc: '2026-01-02T18:00:00.000Z' }, phoenix, now))
+            .toBe('Final · Tomorrow, 11:00 AM');
+        expect(matchSubline({ round: 'Final', startsAtUtc: '2026-01-04T16:00:00.000Z' }, phoenix, now))
+            .toBe('Final · Sun, Jan 4, 9:00 AM');
+        // 12:05 AM Phoenix on 2 Jan is 07:05 UTC. Checked at 12:30 AM Phoenix.
+        expect(matchSubline({ startsAtUtc: '2026-01-02T07:05:00.000Z' }, phoenix, Date.parse('2026-01-02T07:30:00.000Z')))
+            .toBe('Today, 12:05 AM');
+        expect(matchSubline({ round: 'Final', startsAtUtc: '' }, phoenix, now)).toBe('Final · Time TBA');
+        expect(matchSubline({ round: 'Final' }, phoenix, now)).toBe('Final · Time TBA');
+        expect(lockLabel({ locksAtUtc: '2026-01-01T21:30:00.000Z', lockKind: 'start' }, now, phoenix))
+            .toBe('Locks at 2:30 PM');
+    });
+
+    it('lets pick names wrap at spaces and hyphens before breaking a long part', () => {
+        const css = read('shell/sprint1.css');
+        const rule = css.match(/\.s1-pick-name\s*\{([^}]*)\}/);
+        expect(rule[1]).toMatch(/overflow-wrap:\s*break-word/);
+        expect(rule[1]).not.toMatch(/overflow-wrap:\s*anywhere/);
+        expect(css).toMatch(/\.s1-board-acc\s*\{[^}]*color:\s*var\(--text-secondary\)/);
     });
 });
 

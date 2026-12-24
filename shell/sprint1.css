@@ -847,7 +847,12 @@ html[data-tw-preview="sprint1"] :focus-visible {
 
 .s1-pick-half:disabled { cursor: default; }
 
-.s1-pick-name { overflow-wrap: anywhere; }
+.s1-pick-name {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
 
 .s1-pick-mark { font-family: var(--font-sans); }
 
@@ -972,7 +977,7 @@ html[data-tw-preview="sprint1"] :focus-visible {
     gap: 0.1rem;
 }
 
-.s1-board-acc { font-size: 0.75rem; color: var(--text-muted); }
+.s1-board-acc { font-size: 0.75rem; color: var(--text-secondary); }
 
 .s1-board-pin {
     position: fixed;

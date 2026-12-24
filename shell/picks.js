@@ -2,7 +2,7 @@
 // and points. This module renders locksAtUtc and grades it already received.
 // It never sends times, scores, odds, or points.
 
-import { formatClock, formatStartLocal } from './derive.js';
+import { formatClock, formatMatchWhen } from './derive.js';
 import { matchupPath } from './matchup.js';
 
 export const PICKS_COPY = {
@@ -113,12 +113,12 @@ export function lockLabel(match, now, timeZone) {
     return time ? `Locks at ${time}` : '';
 }
 
-export function matchSubline(match, timeZone) {
+export function matchSubline(match, timeZone, now) {
     const round = match && typeof match.round === 'string' ? match.round.trim() : '';
     let time = PICKS_COPY.tba;
     if (match && match.startsAtUtc) {
-        const local = formatStartLocal(match.startsAtUtc, timeZone);
-        if (local && local.label) time = local.label;
+        const when = formatMatchWhen({ startsAtUtc: match.startsAtUtc }, timeZone, now);
+        if (when) time = when;
     }
     return round ? `${round} \u00b7 ${time}` : time;
 }
@@ -322,7 +322,7 @@ export function presentPicks(state, options = {}) {
             const picked = match.pick || '';
             return {
                 matchKey: match.matchKey,
-                subline: matchSubline(match, timeZone),
+                subline: matchSubline(match, timeZone, now),
                 lockText,
                 locked: lockText === PICKS_COPY.locked,
                 error: source.errors && source.errors[match.matchKey] ? source.errors[match.matchKey] : '',
