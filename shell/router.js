@@ -12,7 +12,10 @@ const SEGMENTS = new Set(['past', 'now', 'upnext']);
 const BOARDS = new Set(['open', 'mine', 'leaders']);
 const TABS = new Set(['matches', 'draw', 'results']);
 const STATES = new Set(['ready', 'empty', 'error', 'stale']);
-const PATH_TOURS = new Set(['atp', 'wta']);
+function pathTour(value) {
+    const tour = String(value == null ? '' : value).trim().toLowerCase();
+    return tour === 'atp' || tour === 'wta' ? tour : null;
+}
 
 export function safeId(value) {
     const text = String(value == null ? '' : value);
@@ -51,10 +54,10 @@ function entityFromPath(path) {
     const nested = path.match(/^\/(p|t)\/([^/]+)\/([^/]+)$/);
     if (nested) {
         const kind = nested[1];
-        const tourSeg = nested[2];
+        const tourSeg = pathTour(nested[2]);
         const rawId = decodeSegment(nested[3]);
         const view = kind === 'p' ? 'player' : 'tournament';
-        if (!PATH_TOURS.has(tourSeg) || rawId == null) {
+        if (!tourSeg || rawId == null) {
             return { view, entityId: null, tour: null, legacyEntity: false, invalidEntity: true };
         }
         const entityId = entityIdFor(kind, rawId);
@@ -62,6 +65,7 @@ function entityFromPath(path) {
             view,
             entityId,
             tour: tourSeg === 'wta' ? 'WTA' : 'ATP',
+            tourCase: nested[2] !== tourSeg,
             legacyEntity: false,
             invalidEntity: !entityId,
         };
@@ -71,7 +75,7 @@ function entityFromPath(path) {
         const kind = legacy[1];
         const rawId = decodeSegment(legacy[2]);
         const view = kind === 'p' ? 'player' : 'tournament';
-        if (rawId == null || PATH_TOURS.has(rawId)) {
+        if (rawId == null || pathTour(rawId)) {
             return { view, entityId: null, tour: null, legacyEntity: false, invalidEntity: true };
         }
         const digits = digitsId(rawId, kind === 'p' ? 10 : 20);
@@ -121,6 +125,7 @@ export function parseLocation(pathname, search) {
     let tourFromPath = entity && entity.tour ? entity.tour : null;
     let legacyEntity = Boolean(entity && entity.legacyEntity);
     let invalidEntity = Boolean(entity && entity.invalidEntity);
+    let tourCase = Boolean(entity && entity.tourCase);
 
     if (fileMode) {
         const requested = params.get('view');
@@ -184,6 +189,7 @@ export function parseLocation(pathname, search) {
         mu: MATCH_MU.has(params.get('mu')) ? params.get('mu') : '',
         legacyEntity,
         invalidEntity,
+        tourCase,
     };
 }
 

@@ -386,6 +386,20 @@ describe('player and tournament links', () => {
         expect(missing.view).toBe('player');
         expect(missing.invalidEntity).toBe(true);
         expect(missing.entityId).toBeNull();
+        expect(parseLocation('/p/ATP/47275', '')).toMatchObject({
+            view: 'player', entityId: '47275', tour: 'ATP', tourCase: true, invalidEntity: false,
+        });
+        expect(parseLocation('/t/Wta/17465', '')).toMatchObject({
+            view: 'tournament', entityId: '17465', tour: 'WTA', tourCase: true, invalidEntity: false,
+        });
+        expect(parseLocation('/p/atp/47275', '').tourCase).toBe(false);
+        expect(hrefFor(parseLocation('/p/ATP/47275', ''), '/today')).toBe('/p/atp/47275');
+        expect(hrefFor(parseLocation('/t/Wta/17465', ''), '/today')).toBe('/t/wta/17465');
+        const otherTour = parseLocation('/p/ITF/47275', '');
+        expect(otherTour.invalidEntity).toBe(true);
+        expect(otherTour.entityId).toBeNull();
+        expect(classify('/p/ATP/47275')).toBe('shell');
+        expect(classify('/t/Wta/17465')).toBe('shell');
     });
 
     it('does not show the other tour when a shared id is missing', () => {

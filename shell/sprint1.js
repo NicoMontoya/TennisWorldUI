@@ -1055,6 +1055,9 @@ async function paint() {
     if (token !== paintToken) return;
     let activeRoute = route;
     let choice = null;
+    if (route.tourCase && !route.invalidEntity && route.entityId) {
+        replaceLegacyHref(hrefFor(route, location.pathname));
+    }
     if (route.legacyEntity) {
         const resolved = resolveLegacyEntity(route, data);
         if (resolved.status === 'replace') {
