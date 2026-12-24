@@ -4,6 +4,13 @@
 
 import { loadShellData } from './dataSource.js';
 import { loadLiveFeed } from './liveFeed.js';
+import {
+    RANKINGS_MORE,
+    RANKINGS_RETRY,
+    RANKINGS_SKIP,
+    STANDINGS_PAGE,
+    createStandingsSession,
+} from './standings.js';
 import { buildMatchRow, chipModifier } from './matchRow.js';
 import { applyNav, planClick } from './navPlan.js';
 import { sampleFixturesAllowed } from './previewGate.js';
@@ -67,6 +74,9 @@ let samplePicksState = null;
 let lockTimer = null;
 let matchupToken = 0;
 let matchupCache = null;
+let rankingsVisible = STANDINGS_PAGE;
+let rankingsTour = 'ATP';
+const standingsSession = createStandingsSession();
 
 const accountUi = {
     tab: 'invite',
@@ -362,7 +372,7 @@ function renderSkeleton() {
 
 function renderBanner(model) {
     clear(banner);
-    if (model.view === 'matchup') {
+    if (model.view === 'matchup' || model.view === 'rankings') {
         banner.hidden = true;
         return;
     }
@@ -384,7 +394,7 @@ function renderBanner(model) {
 
 function renderStale(model) {
     clear(stale);
-    if (!model.stale && !model.error) {
+    if (model.view === 'rankings' || (!model.stale && !model.error)) {
         stale.hidden = true;
         return;
     }
@@ -654,38 +664,81 @@ function renderPlayer(host, model) {
     host.appendChild(h2h);
 }
 
+function rankingFlag(country) {
+    if (!country || typeof globalThis.flag !== 'function') return '';
+    const mark = globalThis.flag(country);
+    return mark && mark !== '🏳' ? mark : '';
+}
+
 function renderRankings(host, model) {
+    const rankings = model.rankings || {};
+    const skip = el('a', 's1-skip', RANKINGS_SKIP);
+    skip.href = '#s1RankingsEnd';
+    host.appendChild(skip);
     host.appendChild(el('h1', 's1-title', 'Rankings'));
     renderTour(host, model);
+    const tourGroup = host.querySelector('.s1-segment');
+    if (tourGroup) tourGroup.classList.add('s1-rankings-tour');
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample rankings'));
-    if (model.rankings.empty) {
-        host.appendChild(el('p', 's1-empty', model.rankings.empty));
+    if (rankings.rankingDate) host.appendChild(el('p', 's1-note s1-rankings-date', rankings.rankingDate));
+    if (rankings.status === 'loading' || rankings.loading) {
+        host.appendChild(el('p', 's1-empty', rankings.loading || 'Loading rankings…'));
+        const end = el('div');
+        end.id = 's1RankingsEnd';
+        host.appendChild(end);
         return;
     }
+    if (rankings.status === 'error' || rankings.error) {
+        host.appendChild(el('p', 's1-error', rankings.error || "Couldn't load rankings."));
+        host.appendChild(button('error-retry-btn s1-hit', RANKINGS_RETRY, 'standings-retry'));
+        const end = el('div');
+        end.id = 's1RankingsEnd';
+        host.appendChild(end);
+        return;
+    }
+    if (rankingsTour !== model.tour) {
+        rankingsTour = model.tour;
+        rankingsVisible = STANDINGS_PAGE;
+    }
     const table = el('table', 'rankings-table');
+    table.id = 's1RankingsList';
     const head = el('tr');
-    ['Rank', 'Move', 'Player', 'Age'].forEach((label) => head.appendChild(el('th', null, label)));
+    ['Rank', 'Player', 'Points'].forEach((label) => {
+        head.appendChild(el('th', label === 'Points' ? 'num' : null, label));
+    });
     const thead = el('thead');
     thead.appendChild(head);
     table.appendChild(thead);
     const body = el('tbody');
-    model.rankings.rows.forEach((row) => {
+    const rows = rankings.rows || [];
+    const visible = model.sample ? rows : rows.slice(0, rankingsVisible);
+    visible.forEach((row) => {
         const tr = el('tr', 's1-rank-row');
         tr.appendChild(el('td', 'rank-num', row.rank));
-        const move = el('td', `s1-move-${row.move.dir}`);
-        move.textContent = row.move.dir === 'flat' ? '–' : `${row.move.glyph} ${row.move.text.split(' ').pop()}`;
-        move.setAttribute('aria-label', row.move.text);
-        tr.appendChild(move);
-        const name = el('td');
-        const anchor = link('s1-hit s1-rank-link', row.name, row.href, 'view');
-        name.appendChild(anchor);
-        name.appendChild(el('span', 's1-note', ` ${row.country}`));
+        const name = el('td', 's1-rank-player');
+        const line = el('div', 's1-rank-name');
+        const mark = rankingFlag(row.country);
+        if (mark) {
+            const flagEl = el('span', 's1-rank-flag', mark);
+            flagEl.setAttribute('aria-hidden', 'true');
+            line.appendChild(flagEl);
+        }
+        line.appendChild(link('s1-hit s1-rank-link', row.name, row.href, 'view'));
+        name.appendChild(line);
+        const countryLabel = row.countryLabel || row.country;
+        if (countryLabel) name.appendChild(el('span', 's1-note s1-rank-country', countryLabel));
         tr.appendChild(name);
-        tr.appendChild(el('td', null, row.age));
+        tr.appendChild(el('td', 'num', row.points));
         body.appendChild(tr);
     });
     table.appendChild(body);
     host.appendChild(table);
+    if (!model.sample && rows.length > visible.length) {
+        host.appendChild(button('s1-month s1-hit', RANKINGS_MORE, 'rankings-more'));
+    }
+    const end = el('div');
+    end.id = 's1RankingsEnd';
+    host.appendChild(end);
 }
 
 function boardState(account, route) {
@@ -996,7 +1049,7 @@ function armLiveRefresh(allowed) {
     liveTimer = setInterval(() => {
         if (document.hidden) return;
         const route = currentRoute();
-        if (route.view === 'me' || route.view === 'picks' || route.view === 'matchup') return;
+        if (route.view === 'me' || route.view === 'picks' || route.view === 'matchup' || route.view === 'rankings') return;
         liveForce = true;
         paint();
     }, LIVE_REFRESH_MS);
@@ -1009,15 +1062,30 @@ async function paint() {
     const route = currentRoute();
     const account = accountFor(allowed, route);
     if (account.status === 'member' && (route.view === 'picks' || route.view === 'me')) kickPicks(account);
-    if (!allowed && !liveFeed) renderSkeleton();
-    const data = await shellData(allowed, route);
+    if (!allowed && route.view === 'rankings') {
+        const snap = standingsSession.peek(route.tour);
+        if (snap.status === 'idle') {
+            standingsSession.load(route.tour).then(() => {
+                if (currentRoute().view === 'rankings') paint();
+            });
+        }
+    } else if (!allowed && !liveFeed) {
+        renderSkeleton();
+    }
+    const data = (!allowed && route.view === 'rankings')
+        ? ((liveFeed && liveFeed.shell) || loadShellData({ allowed: false, state: 'ready', dataset: null, now: Date.now() }))
+        : await shellData(allowed, route);
     if (token !== paintToken) return;
+    const standings = (!allowed && (route.view === 'rankings' || route.view === 'player'))
+        ? standingsSession.peek(route.tour)
+        : null;
     const model = buildView({
         data,
         route,
         now: data.now,
         timeZone: zone(),
         viewer: viewerFromSession(account),
+        standings,
     });
     renderBanner(model);
     renderStale(model);
@@ -1178,7 +1246,21 @@ function onClick(event) {
             return;
         }
         if (action === 'tour') {
+            rankingsVisible = STANDINGS_PAGE;
             go({ kind: 'filter', patch: { tour: actionNode.dataset.tour } });
+            return;
+        }
+        if (action === 'standings-retry') {
+            const tour = currentRoute().tour;
+            standingsSession.load(tour, { force: true }).then(() => {
+                if (currentRoute().view === 'rankings') paint();
+            });
+            paint();
+            return;
+        }
+        if (action === 'rankings-more') {
+            rankingsVisible += STANDINGS_PAGE;
+            paint();
             return;
         }
         if (action === 'session') {

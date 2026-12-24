@@ -30,6 +30,7 @@ import {
 } from './derive.js';
 import { matchupPath } from './matchup.js';
 import { hrefFor } from './router.js';
+import { RANKINGS_ERROR, presentStandings } from './standings.js';
 
 const SAMPLE_BANNER = 'Sample data. Fictional players and tournaments. The Live chip follows the sample clock, not a real match. Not probabilities. Not personal records.';
 
@@ -541,25 +542,59 @@ function todayModel(data, route, now, timeZone, viewer, players) {
     };
 }
 
+function displayField(value) {
+    if (value == null) return '';
+    const text = String(value).trim();
+    if (!text || /^(null|undefined|nan)$/i.test(text)) return '';
+    return text;
+}
+
 function rankingsModel(data, route, players) {
     const rows = [...players.values()]
         .filter((player) => player.tour === route.tour)
-        .sort((a, b) => a.rank - b.rank)
+        .filter((player) => displayField(player.name) && !/^unknown player$/i.test(displayField(player.name)))
+        .sort((a, b) => {
+            const aRank = a.rank == null ? Number.POSITIVE_INFINITY : a.rank;
+            const bRank = b.rank == null ? Number.POSITIVE_INFINITY : b.rank;
+            return aRank - bRank;
+        })
         .map((player) => ({
             id: player.id,
-            rank: String(player.rank),
-            name: player.name,
-            country: player.country,
-            age: String(player.age),
-            move: rankMoveLabel(player.rankMove),
+            rank: displayField(player.rank),
+            name: displayField(player.name),
+            country: displayField(player.country),
+            countryLabel: displayField(player.country),
+            points: '',
             href: playerSide(player, '', route).href,
         }));
+    const failed = data.neverHadData || rows.length === 0;
     return {
         tour: route.tour,
-        rows,
-        empty: data.neverHadData
-            ? (data.mode === 'sample' ? 'No rankings have been stored yet.' : SCHEDULE_UPDATING)
-            : rows.length ? '' : (data.mode === 'sample' ? 'No rankings for this tour.' : SCHEDULE_UPDATING),
+        status: failed ? 'error' : 'ready',
+        rows: failed ? [] : rows,
+        empty: '',
+        error: failed ? RANKINGS_ERROR : '',
+        loading: '',
+        rankingDate: '',
+    };
+}
+
+function liveRankingsModel(standings, route) {
+    return presentStandings(standings, route, (playerId) => (
+        playerSide({ id: playerId }, '', route).href
+    ));
+}
+
+function overlayStanding(player, standings, tour) {
+    if (!player || !standings || standings.status !== 'ready' || standings.tour !== tour || !standings.byId) {
+        return player;
+    }
+    const row = standings.byId[player.id];
+    if (!row) return player;
+    return {
+        ...player,
+        rank: row.rankValue != null ? row.rankValue : player.rank,
+        country: row.country || player.country,
     };
 }
 
@@ -649,7 +684,7 @@ function tournamentModel(data, route, players, now, timeZone) {
     };
 }
 
-export function buildView({ data, route, now, timeZone, viewer }) {
+export function buildView({ data, route, now, timeZone, viewer, standings }) {
     const sample = data.mode === 'sample';
     const players = playersById(data.players);
     const clock = sample && Number.isFinite(now) ? now : (Number.isFinite(data.now) ? data.now : now);
@@ -688,7 +723,11 @@ export function buildView({ data, route, now, timeZone, viewer }) {
         view.today = todayModel(data, baseRoute, clock, timeZone, viewer, players);
     }
     if (route.view === 'schedule') view.schedule = scheduleModel(data, baseRoute, clock, timeZone, players);
-    if (route.view === 'rankings') view.rankings = rankingsModel(data, baseRoute, players);
+    if (route.view === 'rankings') {
+        view.rankings = sample
+            ? rankingsModel(data, baseRoute, players)
+            : liveRankingsModel(standings, baseRoute);
+    }
     if (route.view === 'picks') {
         const member = Boolean(viewer.member);
         view.picks = member
@@ -734,7 +773,10 @@ export function buildView({ data, route, now, timeZone, viewer }) {
     }
     if (route.view === 'tournament') view.tournament = tournamentModel(data, baseRoute, players, clock, timeZone);
     if (route.view === 'player') {
-        view.player = playerModel(data, baseRoute, players, clock, timeZone) || { missing: true };
+        const rankedPlayers = sample ? players : new Map([...players.entries()].map(([id, player]) => (
+            [id, overlayStanding(player, standings, route.tour)]
+        )));
+        view.player = playerModel(data, baseRoute, rankedPlayers, clock, timeZone) || { missing: true };
     }
 
     if (route.matchId && !data.neverHadData) {
