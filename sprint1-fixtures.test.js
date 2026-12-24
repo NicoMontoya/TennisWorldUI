@@ -113,7 +113,7 @@ describe('TBA matches', () => {
     ];
 
     it('labels the day, never a guessed clock, and sorts after timed matches', () => {
-        expect(formatTbaLabel('2026-11-15', ZONE)).toBe('Nov 15 · Time TBA');
+        expect(formatTbaLabel('2026-11-15', ZONE, NOW)).toBe('Today');
         const ordered = [...rows].sort((a, b) => compareMatchOrder(
             { ...a, id: a.matchKey, date: a.date },
             { ...b, id: b.matchKey, date: b.date },
@@ -141,12 +141,13 @@ describe('TBA matches', () => {
         expect(listed.indexOf('m-early')).toBeLessThan(listed.indexOf('m-tba'));
         expect(listed.indexOf('m-late')).toBeLessThan(listed.indexOf('m-tba'));
         const tba = tournament.tournament.matches.find((item) => item.id === 'm-tba');
-        expect(tba.primary).toBe('Nov 15 · Time TBA');
+        expect(tba.primary).toBe('Today');
         expect(tba.primary).not.toMatch(/09:30|AM|PM|\d{1,2}:\d{2}/);
         expect(tba.timeMuted).toBe(true);
         expect(tba.chip).toBe('Scheduled');
         expect(tba.picksLocked).toBe(true);
-        expect(tournament.sheet.primary).toBe('Nov 15 · Time TBA');
+        expect(tba.timeText).toBe('Today');
+        expect(tournament.sheet.primary).toBe('Today');
         expect(tournament.sheet.chip).toBe('Scheduled');
         expect(tournament.sheet.pickLabel).toBe('Picks open soon');
         expect(tournament.sheet.picksLocked).toBe(true);

@@ -40,6 +40,8 @@ html[data-tw-preview="sprint1"] .nav-link {
     max-width: var(--max-width);
     margin: 0 auto;
     padding: 1rem var(--page-pad) 2rem;
+    overflow-x: hidden;
+    box-sizing: border-box;
 }
 
 .s1-banner {
@@ -217,7 +219,7 @@ html[data-tw-preview="sprint1"] .nav-link {
 
 .s1-match {
     box-sizing: border-box;
-    height: 44px;
+    height: auto;
     min-height: 44px;
     border-bottom: 1px solid var(--border);
     display: flex;
@@ -288,11 +290,15 @@ html[data-tw-preview="sprint1"] .nav-link {
 }
 
 .s1-slot-time {
-    font-size: 0.82rem;
+    font-size: 0.78rem;
     letter-spacing: 0;
     text-transform: none;
     color: var(--text-primary);
     text-decoration: none;
+    max-width: 11.75rem;
+    white-space: normal;
+    text-align: right;
+    line-height: 1.2;
 }
 
 .s1-match-meta,

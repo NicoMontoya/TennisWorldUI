@@ -36,7 +36,10 @@ function loadScoresHelpers() {
         'pairRoundKey', 'dedupePairRoundMatches',
         'matchTimeMs', 'mergeHubMatches', 'sortFlatMatches',
         'liveByKeyFrom', 'withLiveMeta', 'mergeLiveOverlay', 'overlayMatchesForHub',
-        'formatMatchClock', 'statusText',
+        'scoresTimeZone', 'scoresNow', 'localDateISOScores', 'addCalendarDaysScores',
+        'formatDayLabelScores', 'formatClockScores', 'dateOnlyDay', 'matchInstantMs',
+        'matchHasClock', 'matchCalendarDayScores', 'formatMatchWhen',
+        'formatMatchClock', 'scoreHasResult', 'dataSaysWalkover', 'statusText',
     ];
     const prelude = [
         extractConst(scoresSrc, 'EVENT_TYPES'),
@@ -47,7 +50,7 @@ function loadScoresHelpers() {
         'function parseTour(value) { const t = String(value == null ? "" : value).trim().toUpperCase(); return t === "ATP" || t === "WTA" ? t : null; }',
     ].join('\n');
     const body = names.map(n => extractFn(scoresSrc, n)).join('\n');
-    return new Function(prelude + '\n' + body + '; return { EVENT_TYPES, CATEGORY_TABS, parseEventType, parseDigestFilter, eventTypeOf, countByEventType, hasAnyEventType, preferredCategory, matchesForCategory, tournamentLabel, venueLabel, parseSetPair, matchKeyOf, isFinishedStatus, isDelayedStatus, matchPhase, phaseLabel, isLiveOrInProgressMatch, hubHasLiveOrInProgress, shouldRestartLiveFromHub, readLivescoreFetchedAt, isLivescoreStale, shouldShowStaleLive, formatAsOfLabel, STALE_LIVE_MS, STALE_LIVE_BANNER, AS_OF_LABEL_MS, pairRoundKey, dedupePairRoundMatches, matchTimeMs, mergeHubMatches, sortFlatMatches, liveByKeyFrom, withLiveMeta, mergeLiveOverlay, overlayMatchesForHub, formatMatchClock, statusText };')();
+    return new Function(prelude + '\n' + body + '; return { EVENT_TYPES, CATEGORY_TABS, parseEventType, parseDigestFilter, eventTypeOf, countByEventType, hasAnyEventType, preferredCategory, matchesForCategory, tournamentLabel, venueLabel, parseSetPair, matchKeyOf, isFinishedStatus, isDelayedStatus, matchPhase, phaseLabel, isLiveOrInProgressMatch, hubHasLiveOrInProgress, shouldRestartLiveFromHub, readLivescoreFetchedAt, isLivescoreStale, shouldShowStaleLive, formatAsOfLabel, STALE_LIVE_MS, STALE_LIVE_BANNER, AS_OF_LABEL_MS, pairRoundKey, dedupePairRoundMatches, matchTimeMs, mergeHubMatches, sortFlatMatches, liveByKeyFrom, withLiveMeta, mergeLiveOverlay, overlayMatchesForHub, scoresTimeZone, scoresNow, localDateISOScores, addCalendarDaysScores, formatDayLabelScores, formatClockScores, dateOnlyDay, matchInstantMs, matchHasClock, matchCalendarDayScores, formatMatchWhen, formatMatchClock, scoreHasResult, dataSaysWalkover, statusText };')();
 }
 
 function extractConst(src, name) {
@@ -98,12 +101,12 @@ describe('TW Security acceptance checklist', () => {
         expect(scoresHtml).toContain('data-cf-beacon=\'{"token": "942ca2c26fd44a78b8f81b74b22f5f41"}\'');
     });
 
-    it('4. PUBLIC_GET hub/livescore/calendar unchanged; SW is tw-v57', () => {
+    it('4. PUBLIC_GET hub/livescore/calendar unchanged; SW is tw-v58', () => {
         const sharedSrc = readFileSync(new URL('./shared.js', import.meta.url), 'utf8');
         expect(sharedSrc).toMatch(/const PUBLIC_GET_PATHS = \['\/api\/hub', '\/api\/livescore', '\/api\/calendar'\]/);
         expect(scoresSrc).toMatch(/apiFetch\(`\/api\/hub\?tour=\$\{encodeURIComponent\(tour\)\}`,\s*\{\s*auth:\s*false\s*\}\)/);
         expect(liveSrc).toMatch(/apiFetch\(`\/api\/livescore\?tour=\$\{encodeURIComponent\(t\)\}`,\s*\{\s*auth:\s*false,\s*includeResponse:\s*true,?\s*\}\)/);
-        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v57'/);
+        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
         expect(swSrc).not.toMatch(/tw-v43/);
         expect(swSrc).not.toMatch(/peakOverlap/);
     });
@@ -442,8 +445,8 @@ describe('Delayed status is not Upcoming', () => {
         expect(phaseLabel({ status: 'Suspended' })).toBe('Delayed');
         expect(phaseLabel({ status: 'Not Started' })).toBe('Upcoming');
         expect(phaseLabel({ isLive: true })).toBe('Live');
-        expect(phaseLabel({ status: 'Finished' })).toBe('Completed');
-        expect(phaseLabel({ status: 'Walkover' })).toBe('Completed');
+        expect(phaseLabel({ status: 'Finished' })).toBe('Final');
+        expect(phaseLabel({ status: 'Walkover' })).toBe('W/O');
         expect(scoresSrc).toMatch(/label\.textContent = statusText\(/);
         expect(extractFn(scoresSrc, 'paintStatus')).not.toMatch(/Upcoming' : 'Finished'/);
         expect(extractFn(scoresSrc, 'applyLiveToRow')).not.toMatch(/isDone \? 'Finished' : 'Upcoming'/);
@@ -730,9 +733,9 @@ describe('stale live scores', () => {
     });
 });
 
-describe('service worker tw-v57', () => {
+describe('service worker tw-v58', () => {
     it('bumps cache and still precaches scores.html without peakOverlap', () => {
-        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v57'/);
+        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
         expect(swSrc).not.toMatch(/tw-v43/);
         expect(swSrc).toMatch(/'\/scores\.html'/);
         expect(swSrc).not.toMatch(/peakOverlap/);
@@ -901,10 +904,10 @@ describe('match card fields + set columns', () => {
         expect(extractFn(scoresSrc, 'paintSetColumns')).toMatch(/container\.hidden = true/);
     });
 
-    it('paints Live / Completed / time and a winner marker on completed cards', () => {
+    it('paints Live / Final / time and a winner marker on completed cards', () => {
         expect(phaseLabel({ isLive: true })).toBe('Live');
-        expect(phaseLabel({ status: 'Finished' })).toBe('Completed');
-        expect(statusText({ status: 'Not Started', time: '14:30' })).toBe('14:30');
+        expect(phaseLabel({ status: 'Finished' })).toBe('Final');
+        expect(statusText({ status: 'Not Started', time: '14:30' })).toBe('');
         expect(statusText({ status: 'Delayed' })).toBe('Delayed');
         expect(scoresSrc).toMatch(/smc-winner/);
         expect(scoresSrc).toMatch(/aria-label', 'Winner'/);

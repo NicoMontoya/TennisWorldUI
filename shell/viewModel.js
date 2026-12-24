@@ -14,6 +14,8 @@ import {
     formatStartLocal,
     formatTbaLabel,
     hasStartsAt,
+    isEarlierTodayMatch,
+    isWithinResultWait,
     isIgnoredFetchedAt,
     localDateISO,
     matchCalendarDay,
@@ -127,14 +129,14 @@ function matchRow(match, tournament, players, route, now, timeZone) {
     const phase = deriveMatchPhase(match, now);
     const timed = hasStartsAt(match);
     const local = timed ? formatStartLocal(match.startsAtUtc, timeZone) : null;
-    const tba = formatTbaLabel(match.date, timeZone);
+    const tba = formatTbaLabel(match.date, timeZone, now);
     const p1 = players.get(match.player1Id);
     const p2 = players.get(match.player2Id);
     const score = (phase === 'final' || phase === 'live') ? scoreLine(match) : '';
     let primary = '';
     let timeMuted = false;
     if (score) primary = score;
-    else if (phase === 'unconfirmed' && local) primary = `${local.label} · score unconfirmed`;
+    else if (phase === 'unconfirmed' && local) primary = local.label;
     else if (!timed) {
         primary = tba;
         timeMuted = true;
@@ -148,7 +150,7 @@ function matchRow(match, tournament, players, route, now, timeZone) {
                 : phase === 'upcoming'
                     ? 'Upcoming'
                     : 'Unconfirmed';
-    const face = presentMatch(match, timeZone);
+    const face = presentMatch(match, timeZone, now);
     const side1 = playerSide(p1, match.player1Seed, route);
     const side2 = playerSide(p2, match.player2Seed, route);
     const rivalry = rivalryHref(side1, side2, route);
@@ -280,7 +282,7 @@ function cardModel(tournament, matches, route, now, timeZone) {
         const nextLocal = formatStartLocal(next.startsAtUtc, timeZone);
         if (nextLocal) nextLabel = `Next ${nextLocal.label}`;
     } else if (next) {
-        nextLabel = formatTbaLabel(next.date, timeZone);
+        nextLabel = formatTbaLabel(next.date, timeZone, now);
     }
     return {
         id: tournament.id,
@@ -509,12 +511,16 @@ function todayModel(data, route, now, timeZone, viewer, players) {
     const next = rows.find((item) => item.row.phase === 'upcoming' || item.row.phase === 'scheduled');
     const visible = tourMatches.filter((match) => {
         if (resolveMatchStatus(match) === 'Live') return true;
-        return matchCalendarDay(match, timeZone) === today;
+        if (matchCalendarDay(match, timeZone) === today) return true;
+        return isWithinResultWait(match, now);
     }).map((match) => {
         const tournament = data.tournaments.find((item) => item.id === match.tournamentId);
         return tournament ? { match, tournament } : null;
     }).filter(Boolean);
-    const split = splitTierGroups(groupsFromMatches(visible, route, now, timeZone, players));
+    const current = visible.filter((item) => !isEarlierTodayMatch(item.match, now, timeZone));
+    const earlier = visible.filter((item) => isEarlierTodayMatch(item.match, now, timeZone));
+    const split = splitTierGroups(groupsFromMatches(current, route, now, timeZone, players));
+    const earlierSplit = splitTierGroups(groupsFromMatches(earlier, route, now, timeZone, players));
     const follows = (viewer.follows || []).map((favorite) => {
         const player = [...players.values()].find((item) => item.id === favorite.playerKey);
         return {
@@ -532,6 +538,9 @@ function todayModel(data, route, now, timeZone, viewer, players) {
         follows,
         groups: split.tour,
         lowerGroups: split.lower,
+        earlierGroups: earlierSplit.tour,
+        earlierLowerGroups: earlierSplit.lower,
+        earlierHeading: 'Earlier today',
         scoresNote: scoresBehindNote(data.statusAsOf, now),
         followsNote: viewer.sampleSession
             ? 'Sample follows for the fictional member. Not your account.'

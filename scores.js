@@ -13,7 +13,8 @@
 // Never rebuild a card from a live payload. TW Security checklist:
 // textContent/dataset only; no CDN on this page; PUBLIC_GET intact;
 // parseTour allowlist; parseEventType allowlist; Peak Overlap fully removed.
-// Finished paint: Finished / Ended / Retired / Walkover (any case) → Completed.
+// Finished paint: Finished / Ended / Retired (any case) → Final.
+// Walkover is shown as W/O only when the data says walkover.
 // Delayed paint: Delayed / Postponed / Suspended (any case) — not Upcoming.
 // mergeLiveOverlay also promotes those terminal livescore rows onto hub.
 // Category tabs map to Worker eventType enums only — never free-text params.
@@ -247,7 +248,9 @@ function phaseLabel(m) {
     if (phase === 'live') return 'Live';
     if (phase === 'upcoming') return 'Upcoming';
     if (phase === 'delayed') return 'Delayed';
-    return 'Completed';
+    const status = String(m && m.status == null ? '' : m.status).trim().toLowerCase();
+    if (status === 'walkover' || status === 'w/o') return 'W/O';
+    return 'Final';
 }
 
 function pairRoundKey(m) {
@@ -421,26 +424,168 @@ function sortFlatMatches(matches) {
     });
 }
 
-function formatMatchClock(m) {
-    if (!m) return '';
-    const clock = m.time ? String(m.time).trim() : '';
-    if (/^\d{1,2}:\d{2}/.test(clock)) return clock.slice(0, 5);
-    if (!m.date) return '';
-    const d = new Date(m.date);
-    if (isNaN(d.getTime())) return '';
-    const raw = String(m.date);
-    const hasTime = raw.includes('T') && !raw.endsWith('T00:00:00') && !raw.endsWith('T00:00:00Z');
-    if (!hasTime) return '';
-    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' });
+function scoresTimeZone(timeZone) {
+    if (timeZone) return timeZone;
+    try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch (err) {
+        return 'UTC';
+    }
 }
 
-function statusText(m) {
-    const phase = matchPhase(m);
-    if (phase === 'upcoming') {
-        const clock = formatMatchClock(m);
-        return clock || 'Upcoming';
+function scoresNow(now) {
+    if (now instanceof Date) return now.getTime();
+    if (typeof now === 'number' && Number.isFinite(now)) return now;
+    return Date.now();
+}
+
+function localDateISOScores(value, timeZone) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (isNaN(date.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(date);
+    const get = (type) => (parts.find((part) => part.type === type) || {}).value || '';
+    return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function addCalendarDaysScores(isoDate, days) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ''));
+    if (!match) return '';
+    const utc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + Number(days || 0)));
+    const year = utc.getUTCFullYear();
+    const month = String(utc.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(utc.getUTCDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function formatDayLabelScores(isoDate, now, timeZone) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ''));
+    if (!match) return '';
+    const today = localDateISOScores(scoresNow(now), timeZone);
+    if (isoDate === today) return 'Today';
+    if (isoDate === addCalendarDaysScores(today, 1)) return 'Tomorrow';
+    const utc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return new Intl.DateTimeFormat('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+    }).format(utc);
+}
+
+function formatClockScores(ms, timeZone) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: timeZone,
+        hour: 'numeric',
+        minute: '2-digit',
+    }).formatToParts(new Date(ms));
+    const get = (type) => (parts.find((part) => part.type === type) || {}).value || '';
+    return `${get('hour')}:${get('minute')} ${get('dayPeriod')}`.replace(/\s+/g, ' ').trim();
+}
+
+function dateOnlyDay(m) {
+    const raw = String((m && (m.date || m.startDate)) || '').trim();
+    const match = /^(\d{4}-\d{2}-\d{2})/.exec(raw);
+    if (!match) return '';
+    if (raw.includes('T') && !/T00:00:00/.test(raw)) return '';
+    return match[1];
+}
+
+function matchInstantMs(m) {
+    if (!m) return NaN;
+    if (m.startsAtUtc) {
+        const stamped = Date.parse(m.startsAtUtc);
+        if (!isNaN(stamped)) return stamped;
     }
-    return phaseLabel(m);
+    const raw = String(m.date || m.startDate || '').trim();
+    if (raw.includes('T') && !/T00:00:00/.test(raw)) {
+        const parsed = Date.parse(raw);
+        if (!isNaN(parsed)) return parsed;
+    }
+    const day = /^(\d{4}-\d{2}-\d{2})/.exec(raw);
+    const clock = m.time ? String(m.time).trim() : '';
+    const hm = /^(\d{1,2}):(\d{2})/.exec(clock);
+    if (day && hm && !(Number(hm[1]) === 0 && hm[2] === '00')) {
+        const hour = String(hm[1]).padStart(2, '0');
+        const parsed = Date.parse(`${day[1]}T${hour}:${hm[2]}:00Z`);
+        if (!isNaN(parsed)) return parsed;
+    }
+    return NaN;
+}
+
+function matchHasClock(m) {
+    return !isNaN(matchInstantMs(m));
+}
+
+function matchCalendarDayScores(m, timeZone) {
+    const instant = matchInstantMs(m);
+    if (!isNaN(instant)) return localDateISOScores(instant, timeZone);
+    return dateOnlyDay(m);
+}
+
+function formatMatchWhen(m, timeZone, now) {
+    const zone = scoresTimeZone(timeZone);
+    const day = matchCalendarDayScores(m, zone);
+    const dayText = formatDayLabelScores(day, now, zone);
+    if (matchHasClock(m)) {
+        const clock = formatClockScores(matchInstantMs(m), zone);
+        if (dayText && clock) return `${dayText}, ${clock}`;
+        return clock || dayText;
+    }
+    return dayText;
+}
+
+function formatMatchClock(m) {
+    if (!matchHasClock(m)) return '';
+    return formatClockScores(matchInstantMs(m), scoresTimeZone());
+}
+
+function scoreHasResult(m) {
+    if (!m) return false;
+    if (m.setScores && ((Array.isArray(m.setScores) && m.setScores.length) || String(m.setScores).trim())) return true;
+    if (m.winner != null && String(m.winner).trim()) return true;
+    if (m.winnerId != null && String(m.winnerId).trim()) return true;
+    if (m.finalResult && String(m.finalResult).trim()) return true;
+    return false;
+}
+
+function dataSaysWalkover(m) {
+    const status = String(m && m.status == null ? '' : m.status).trim().toLowerCase();
+    return status === 'walkover' || status === 'w/o';
+}
+
+function matchHasWinner(m) {
+    const winner = m && (m.winner != null && String(m.winner).trim() ? m.winner : m.winnerId);
+    return winner != null && String(winner).trim() !== '';
+}
+
+function resultNote(m) {
+    if (matchPhase(m) === 'finished' && !dataSaysWalkover(m) && !matchHasWinner(m)) {
+        return 'Result not available yet';
+    }
+    return '';
+}
+
+function statusText(m, timeZone, now) {
+    const zone = scoresTimeZone(timeZone);
+    const clock = scoresNow(now);
+    const phase = matchPhase(m);
+    if (phase === 'live') return 'Live';
+    if (phase === 'delayed') return 'Delayed';
+    if (dataSaysWalkover(m)) return 'W/O';
+    if (phase === 'finished') return 'Final';
+    const start = matchInstantMs(m);
+    if (!isNaN(start)) {
+        const elapsed = clock - start;
+        if (elapsed >= 12 * 60 * 60 * 1000) return 'No result yet';
+        if (elapsed >= 0) return 'Awaiting score';
+    }
+    const when = formatMatchWhen(m, zone, clock);
+    return when || '';
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -791,6 +936,8 @@ document.addEventListener('DOMContentLoaded', () => {
         head.appendChild(kicker);
         head.appendChild(game);
         card.appendChild(head);
+        const note = resultNote(m);
+        if (note) card.appendChild(el('p', 'smc-result-note', note));
 
         const event = el('div', 'smc-event');
         const tourney = el('span', 'smc-tournament');

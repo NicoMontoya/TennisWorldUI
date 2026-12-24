@@ -437,7 +437,9 @@ function renderToday(host, model) {
     if (today.scoresNote) host.appendChild(el('p', 's1-note s1-scores-note', today.scoresNote));
     const tourGroups = today.groups || [];
     const lowerGroups = today.lowerGroups || [];
-    if (!tourGroups.length && !lowerGroups.length) {
+    const earlierGroups = today.earlierGroups || [];
+    const earlierLowerGroups = today.earlierLowerGroups || [];
+    if (!tourGroups.length && !lowerGroups.length && !earlierGroups.length && !earlierLowerGroups.length) {
         host.appendChild(el('p', 's1-empty', today.emptyLiveText));
         if (today.nextScheduled) {
             host.appendChild(el('p', 's1-note', 'Next scheduled match'));
@@ -445,6 +447,11 @@ function renderToday(host, model) {
         }
     } else {
         renderGroupList(host, tourGroups);
+        if (earlierGroups.length || earlierLowerGroups.length) {
+            host.appendChild(el('h2', 's1-sub', today.earlierHeading || 'Earlier today'));
+            renderGroupList(host, earlierGroups);
+            renderGroupList(host, earlierLowerGroups);
+        }
         if (lowerGroups.length) {
             host.appendChild(el('h2', 's1-sub', 'Challengers & ITF'));
             renderGroupList(host, lowerGroups);
@@ -805,15 +812,6 @@ function armLockLabels(view) {
     }, 30000);
 }
 
-function renderGates(host, model) {
-    const details = el('details', 's1-gates');
-    details.appendChild(el('summary', null, 'Preview limits'));
-    const list = el('ul');
-    model.gates.forEach((gate) => list.appendChild(el('li', null, gate)));
-    details.appendChild(list);
-    host.appendChild(details);
-}
-
 function mountH2H(host, payload) {
     if (!host) return;
     clear(host);
@@ -1037,7 +1035,6 @@ async function paint() {
     else if (model.view === 'picks') renderPicksScreen(screen, account, route);
     else if (model.view === 'me') renderMeScreen(screen, account, route);
     else if (model.view === 'matchup') renderMatchupScreen(screen, route);
-    renderGates(screen, model);
     main.appendChild(screen);
     if (model.view === 'tournament' && model.tournament && !model.tournament.missing && model.tournament.tab === 'draw') {
         mountDraw(model);
