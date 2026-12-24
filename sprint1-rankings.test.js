@@ -328,6 +328,8 @@ describe('rankings shell boundaries', () => {
         expect(view).toMatch(/presentStandings/);
         expect(read('./shell/router.js')).toMatch(/path.endsWith\('\/rankings'\)/);
         expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
+        expect(read('./styles.css')).toMatch(/--text-muted:\s*#666670/);
+        expect(read('./styles.css')).toMatch(/--text-muted:\s*#848d97/);
         const rankingsPaint = app.slice(app.indexOf("route.view === 'rankings'"), app.indexOf("} else if (!allowed && !liveFeed)"));
         expect(rankingsPaint).not.toMatch(/loadLiveFeed/);
     });
