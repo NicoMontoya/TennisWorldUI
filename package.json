@@ -5,6 +5,7 @@
   },
   "devDependencies": {
     "ignore": "^7.0.14",
+    "jsdom": "^31.3.0",
     "vitest": "^4.1.9"
   }
 }

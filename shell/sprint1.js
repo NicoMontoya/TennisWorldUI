@@ -978,11 +978,27 @@ async function shellData(allowed, route) {
     const force = liveForce;
     liveForce = false;
     if (!liveFeed || force) {
+        const previous = liveFeed;
         try {
-            liveFeed = await loadLiveFeed({ now: Date.now() });
+            const next = await loadLiveFeed({ now: Date.now() });
+            if (next && next.ok && next.shell && !next.shell.neverHadData) {
+                liveFeed = next;
+            } else if (previous && previous.shell) {
+                previous.shell.now = Date.now();
+                liveFeed = previous;
+            } else {
+                liveFeed = next;
+            }
         } catch (err) {
-            liveFeed = null;
+            if (previous && previous.shell) {
+                previous.shell.now = Date.now();
+                liveFeed = previous;
+            } else {
+                liveFeed = null;
+            }
         }
+    } else if (liveFeed.shell) {
+        liveFeed.shell.now = Date.now();
     }
     if (liveFeed && liveFeed.shell) return liveFeed.shell;
     return loadShellData({ allowed: false, state: 'ready', dataset: null, now: Date.now() });
@@ -999,6 +1015,7 @@ function armLiveRefresh(allowed) {
         if (document.hidden) return;
         const route = currentRoute();
         if (route.view === 'me' || route.view === 'picks' || route.view === 'matchup') return;
+        liveForce = true;
         if (liveFeed && liveFeed.shell) liveFeed.shell.now = Date.now();
         paint();
     }, LIVE_REFRESH_MS);
