@@ -6,7 +6,9 @@ import { loadMatchup } from './shell/matchupClient.js';
 import { fixtureResult } from './shell/matchupFixtures.js';
 import {
     MATCHUP_COPY,
+    displayScore,
     faceOffRows,
+    formatSetScores,
     footerCopy,
     matchupPath,
     matchupRequestUrl,
@@ -62,7 +64,14 @@ function createElement(tag) {
 
 function mount() {
     const host = createElement('div');
-    globalThis.document = { createElement, title: '', querySelector: () => null };
+    globalThis.document = {
+        createElement,
+        createTextNode(value) {
+            return { tagName: '#text', textContent: value == null ? '' : String(value), children: [], className: '' };
+        },
+        title: '',
+        querySelector: () => null,
+    };
     return host;
 }
 
@@ -123,7 +132,9 @@ describe('matchup states', () => {
         expect(model.title).not.toMatch(/33648|47275/);
         expect(text).toContain('7\u201310');
         expect(text).toContain('Last met: ATP Finals 2026 \u00b7 SF \u00b7 Sinner won 6\u20134 7\u20136');
-        expect(text).toContain('Record as of November 18, 2026');
+        expect(text).toContain('Record through ATP Finals 2026');
+        expect(text).not.toContain('Record as of');
+        expect(text).not.toMatch(/Nov 18, 2026|November 18, 2026/);
         expect(text).toContain('ATP Finals \u00b7 Final \u00b7 2:00 PM CET');
         expect(text).toContain(footerCopy(15, '2026-05-25'));
         expect(text).toContain('in 15 matches');
@@ -147,13 +158,14 @@ describe('matchup states', () => {
         expect(text.indexOf('ATP Finals')).toBeLessThan(text.indexOf('US Open'));
         const flagged = walk(host).some((node) => node.className === 'mu-flag' && node.textContent === '🇪🇸');
         expect(flagged).toBe(true);
-        const villena = model.meetings.find((meeting) => meeting.event === 'Villena');
+        const villena = model.meetings.find((meeting) => meeting.event === 'Villena 2019');
         expect(villena).toMatchObject({
-            date: 'May 4, 2019',
+            date: '',
             surface: 'Clay',
             challenger: true,
             winner: 'Carlos Alcaraz',
         });
+        expect(text).not.toContain('May 4, 2019');
         expect(model.recordText).toBe('7\u201310');
         expect(model.splits.find((split) => split.id === 'clay').text).toBe('Clay 3\u20131');
         expect(model.rows.find((row) => row.label === 'Total points won %')).toMatchObject({
@@ -235,8 +247,124 @@ describe('matchup states', () => {
         expect(text).toContain('Washington');
         expect(text).toContain('No stats');
         expect(model.rows).toEqual([]);
-        const carpet = model.meetings.find((meeting) => meeting.event === 'Exhibition');
+        const carpet = model.meetings.find((meeting) => meeting.event.startsWith('Exhibition'));
         expect(carpet.surface).toBe('Hard');
+    });
+
+    it('labels meetings by event and year, and formats retirement, walkover, and tie-breaks', () => {
+        const payload = {
+            players: [
+                { id: '47275', name: 'Jannik Sinner', rank: 2 },
+                { id: '68074', name: 'Carlos Alcaraz', rank: 3 },
+            ],
+            record: { a: 1, b: 2, bySurface: { grass: { a: 1, b: 0 }, hard: { a: 0, b: 2 } } },
+            lastMeeting: { date: '2026-04-05', event: 'Monte Carlo Masters', round: 'F', score: '7-6(5) 6-3', winnerId: '47275', dateKind: 'eventStart' },
+            meetings: [
+                { date: '2022-06-27', event: 'Wimbledon', surface: 'grass', round: 'R16', score: '6-1 6-4 6-7(8) 6-3', winnerId: '47275', hasStats: false, dateKind: 'eventStart' },
+                { date: '2025-08-07', event: 'Cincinnati Masters', surface: 'hard', round: 'F', score: '5-0 RET', winnerId: '68074', hasStats: false },
+                { date: '2024-05-01', event: 'Us Open', surface: 'hard', round: 'QF', score: 'W/O', winnerId: '68074', hasStats: false },
+                { date: '2025-11-09', event: 'Tour Finals', surface: 'hard', round: 'F', score: '7-6(4) 7-5', winnerId: '47275', hasStats: false },
+            ],
+            stats: { 'career-all': { n: 0, a: { pointsWonPct: 0 }, b: { pointsWonPct: 0 } } },
+            tourAvg: {},
+            history: { stored: true },
+            source: { matchLog: true },
+            recordAsOf: '2026-04-05',
+        };
+        const forward = show(payload, { a: '47275', b: '68074' });
+        const swapped = show(payload, { a: '68074', b: '47275' });
+        for (const view of [forward, swapped]) {
+            expect(view.text).toContain('Wimbledon 2022');
+            expect(view.text).toContain('6\u20131 6\u20134 6\u20137(8) 6\u20133');
+            expect(view.text).not.toContain('6\u20137(7)');
+            expect(view.text).toContain('5\u20130 Ret.');
+            expect(view.text).not.toContain('RET');
+            expect(view.text).toContain('W/O');
+            expect(view.text).toContain('US Open 2024');
+            expect(view.text).not.toContain('Us Open');
+            expect(view.text).toContain('ATP Finals 2025');
+            expect(view.text).not.toContain('Tour Finals');
+            expect(view.text).toContain('Record through Monte Carlo Masters 2026');
+            expect(view.text).not.toMatch(/Jun 27, 2022|Aug 7, 2025/);
+            expect(view.text).toContain('No serve stats for these matches yet.');
+            expect(view.model.rows).toEqual([]);
+            expect(view.text).not.toContain('0%');
+            expect(walk(view.host).some((node) => node.className === 'mu-table')).toBe(false);
+            expect(view.text).toContain('Match history adapted from Jeff Sackmann / Tennis Abstract, CC BY-NC-SA 4.0.');
+            const link = walk(view.host).find((node) => node.className === 'mu-credit-link');
+            expect(link.getAttribute('href')).toBe('https://creativecommons.org/licenses/by-nc-sa/4.0/');
+            expect(link.textContent).toBe('CC BY-NC-SA 4.0');
+        }
+        expect(formatSetScores([{ p1: 6, p2: 7, tiebreak: { p1: 7, p2: 8 } }])).toBe('6\u20137(8)');
+        expect(formatSetScores([{ p1: 7, p2: 6, tiebreak: { p1: 7, p2: 8 } }])).toBe('7\u20136(8)');
+        expect(displayScore('5-0 RET')).toBe('5\u20130 Ret.');
+        expect(displayScore('W/O')).toBe('W/O');
+    });
+
+    it('does not present missing stored history as a confirmed 0-0', () => {
+        const { model, text } = show({
+            players: [
+                { id: '100', name: 'Listed One', rank: 5 },
+                { id: '200', name: 'Listed Two', rank: 8 },
+            ],
+            record: { a: 0, b: 0, bySurface: {} },
+            meetings: [],
+            stats: {},
+            history: { stored: false },
+        }, { a: '100', b: '200' });
+        expect(model.mode).toBe('nohistory');
+        expect(text).toContain('No stored match history for this pair.');
+        expect(text).not.toContain('0\u20130');
+        expect(text).not.toContain("They haven't played each other on tour yet.");
+        expect(model.recordText).toBe('');
+    });
+
+    it('still renders a live-API 0-0 that does not say history is missing', () => {
+        const { model, text } = show({
+            players: [
+                { id: '47275', name: 'Jannik Sinner', rank: 2 },
+                { id: '68074', name: 'Carlos Alcaraz', rank: 3 },
+            ],
+            record: { a: 0, b: 0, bySurface: {} },
+            meetings: [],
+            stats: { 'career-all': { n: 0, a: {}, b: {} } },
+            tourAvg: { includesChallenger: true },
+        }, { a: '47275', b: '68074' });
+        expect(model.mode).toBe('never');
+        expect(text).toContain('0\u20130');
+    });
+
+    it('reads live API stat keys and keeps an upstream event name as text', () => {
+        const payload = {
+            players: [
+                { id: '1', name: 'Ada', rank: 1 },
+                { id: '2', name: 'Bea', rank: 2 },
+            ],
+            record: { a: 3, b: 0, bySurface: { hard: { a: 3, b: 0 } } },
+            lastMeeting: { date: '2026-01-02', event: '<img src=x onerror=alert(1)>', round: 'F', score: '6-4 6-4', winnerId: '1' },
+            meetings: [1, 2, 3].map((n) => ({
+                date: '2026-01-02',
+                event: '<img src=x onerror=alert(1)>',
+                surface: 'hard',
+                round: 'F',
+                score: '6-4 6-4',
+                winnerId: '1',
+                hasStats: true,
+            })),
+            stats: {
+                'career-all': {
+                    n: 3,
+                    a: { pointsWonPct: 55 },
+                    b: { pointsWonPct: 45 },
+                },
+            },
+            statsThrough: '2026-01-02',
+        };
+        const { model, text, host } = show(payload, { a: '1', b: '2' });
+        expect(model.mode).toBe('h2h');
+        expect(text).toContain('55%');
+        expect(text).toContain('<img src=x onerror=alert(1)> 2026');
+        expect(walk(host).some((node) => node.tagName === 'IMG')).toBe(false);
     });
 
     it('treats an unlinked listed player as met with no stats', () => {
@@ -522,7 +650,7 @@ describe('matchup client never calls upstream', () => {
             respondWith(promise) { apiHandled = promise; },
         });
         await apiHandled;
-        expect(opened).toEqual(['tw-v57-api']);
+        expect(opened).toEqual(['tw-v58-api']);
     });
 });
 
