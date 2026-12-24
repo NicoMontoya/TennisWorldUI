@@ -446,6 +446,20 @@ html[data-tw-preview="sprint1"] .nav-link {
     inset: 0;
 }
 
+.s1-rank-name {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.s1-rank-country {
+    display: block;
+}
+
+.s1-rank-flag {
+    flex: 0 0 auto;
+}
+
 .s1-skel-card {
     height: 96px;
     margin-bottom: 0.75rem;
