@@ -147,6 +147,9 @@ export function normalizeFixtures(fixtureRows, liveRows) {
         if ((status === '' || status === 'Not Started') && liveStatus && liveStatus !== 'Not Started') {
             status = liveStatus;
         }
+        if (knownMatchStatus(row.status) === 'Walkover' || knownMatchStatus(live && live.status) === 'Walkover') {
+            status = 'Walkover';
+        }
         const terminal = status === 'Finished' || status === 'Walkover' || status === 'Cancelled';
         const finished = terminal || finishedStatus(row.status) || finishedStatus(live && live.status);
         const liveNow = status === 'Live' || (

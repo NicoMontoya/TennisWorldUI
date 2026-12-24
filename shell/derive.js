@@ -3,7 +3,7 @@
 // deriveMatchPhase ignores a status string so a stray label cannot move the phase.
 // resolveMatchStatus honors the fixtures enum when it is present and falls back
 // to isLive / winner / scores when the current payload omits those fields.
-// A missing start is Time TBA, never a clock invented from the date or time fields.
+// A missing start shows the day only. Never invent a clock from the date or time fields.
 
 export const SCHEDULE_UPDATING = 'Schedule is updating. Check back soon.';
 export const SCORES_BEHIND = 'Scores may be a few minutes behind.';
@@ -169,9 +169,51 @@ export function formatAsOf(iso, timeZone) {
     return `as of ${local.date}, ${local.time} ${local.zone}`;
 }
 
-export function formatTbaLabel(dateValue, timeZone) {
-    const day = dayLabel(dateValue, timeZone);
-    return day ? `${day} · Time TBA` : 'Time TBA';
+export function addCalendarDays(isoDate, days) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ''));
+    if (!match) return '';
+    const utc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + Number(days || 0)));
+    const year = utc.getUTCFullYear();
+    const month = String(utc.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(utc.getUTCDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+export function formatDayLabel(isoDate, now, timeZone) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ''));
+    if (!match) return '';
+    const today = localDateISO(now == null ? Date.now() : now, timeZone);
+    if (isoDate === today) return 'Today';
+    if (isoDate === addCalendarDays(today, 1)) return 'Tomorrow';
+    const utc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return new Intl.DateTimeFormat('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+    }).format(utc);
+}
+
+export function formatMatchWhen(match, timeZone, now) {
+    const day = matchCalendarDay(match, timeZone);
+    const dayText = formatDayLabel(day, now, timeZone);
+    if (hasStartsAt(match)) {
+        const clock = formatClock(match.startsAtUtc, timeZone);
+        if (dayText && clock) return `${dayText}, ${clock}`;
+        return clock || dayText;
+    }
+    return dayText;
+}
+
+export function formatTbaLabel(dateValue, timeZone, now) {
+    const raw = String(dateValue || '').trim();
+    if (!raw) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return formatDayLabel(raw, now, timeZone);
+    const prefixed = /^(\d{4}-\d{2}-\d{2})/.exec(raw);
+    if (prefixed && !raw.includes('T')) return formatDayLabel(prefixed[1], now, timeZone);
+    const parsed = Date.parse(raw);
+    if (Number.isNaN(parsed)) return '';
+    return formatDayLabel(localDateISO(parsed, timeZone), now, timeZone);
 }
 
 function dayLabel(dateValue, timeZone) {
@@ -301,7 +343,21 @@ export function scoreLine(match) {
 
 export function knownMatchStatus(value) {
     const text = String(value == null ? '' : value).trim();
-    return MATCH_STATUSES.has(text) ? text : '';
+    if (MATCH_STATUSES.has(text)) return text;
+    const lower = text.toLowerCase();
+    if (lower === 'walkover' || lower === 'w/o') return 'Walkover';
+    return '';
+}
+
+export function dataSaysWalkover(match) {
+    if (!match) return false;
+    return knownMatchStatus(match.status) === 'Walkover';
+}
+
+export function matchHasResult(match) {
+    if (!match) return false;
+    if (scoreLine(match)) return true;
+    return winnerIdOf(match) !== '';
 }
 
 export function winnerIdOf(match) {
@@ -319,20 +375,20 @@ export function winnerIdOf(match) {
 // Display status. Live / Delayed / Finished / Walkover / Cancelled on the row
 // are authoritative. "Not Started" is not, when isLive or a winner is already
 // set — that is the current fixtures payload, which hard-codes Not Started.
+// Walkover is shown only when the data says walkover. A winner with no score
+// is not treated as a walkover.
 export function resolveMatchStatus(match) {
     if (!match) return 'Not Started';
+    if (dataSaysWalkover(match)) return 'Walkover';
     const explicit = knownMatchStatus(match.status);
-    if (explicit === 'Live' || explicit === 'Delayed' || explicit === 'Finished' || explicit === 'Walkover' || explicit === 'Cancelled') {
+    if (explicit === 'Live' || explicit === 'Delayed' || explicit === 'Finished' || explicit === 'Cancelled') {
         return explicit;
     }
     const winner = winnerIdOf(match) !== '';
     const finished = match.finished === true || winner;
     const live = match.isLive === true;
     if (live && !finished) return 'Live';
-    if (finished) {
-        if (winner && scoreLine(match) === '') return 'Walkover';
-        return 'Finished';
-    }
+    if (finished) return 'Finished';
     return 'Not Started';
 }
 
@@ -407,19 +463,46 @@ export function compareStatusOrder(a, b) {
     return idA.localeCompare(idB);
 }
 
-export function presentMatch(match, timeZone) {
+function clockNow(now) {
+    if (now instanceof Date) return now.getTime();
+    if (Number.isFinite(Number(now))) return Number(now);
+    return Date.now();
+}
+
+export function isEarlierLocalDay(match, now, timeZone) {
+    const day = matchCalendarDay(match, timeZone);
+    if (!day) return false;
+    return day < localDateISO(clockNow(now), timeZone);
+}
+
+export function startHasPassed(match, now) {
+    if (!hasStartsAt(match)) return false;
+    return Date.parse(match.startsAtUtc) < clockNow(now);
+}
+
+export function isEarlierTodayMatch(match, now, timeZone) {
+    if (!match) return false;
+    if (resolveMatchStatus(match) === 'Live' || match.isLive === true) return false;
+    const today = localDateISO(clockNow(now), timeZone);
+    if (matchCalendarDay(match, timeZone) !== today) return false;
+    const status = resolveMatchStatus(match);
+    if (status === 'Finished' || status === 'Walkover' || status === 'Cancelled') {
+        return !hasStartsAt(match) || startHasPassed(match, now);
+    }
+    return startHasPassed(match, now);
+}
+
+export function presentMatch(match, timeZone, now) {
     const status = resolveMatchStatus(match);
     const timed = hasStartsAt(match);
     const score = scoreLine(match);
-    const clock = timed ? formatClock(match.startsAtUtc, timeZone) : '';
+    const when = formatMatchWhen(match, timeZone, now);
+    const result = matchHasResult(match);
     if (status === 'Live') {
         return { status, slot: 'Live', slotKind: 'live', detail: score, timeText: '' };
     }
     if (status === 'Delayed') {
-        return { status, slot: 'Delayed', slotKind: 'delayed', detail: clock, timeText: '' };
-    }
-    if (status === 'Finished') {
-        return { status, slot: 'Final', slotKind: 'final', detail: score, timeText: '' };
+        return { status, slot: 'Delayed', slotKind: 'delayed', detail: when, timeText: '' };
     }
     if (status === 'Walkover') {
         return { status, slot: 'W/O', slotKind: 'walkover', detail: '', timeText: '' };
@@ -427,8 +510,17 @@ export function presentMatch(match, timeZone) {
     if (status === 'Cancelled') {
         return { status, slot: 'Cancelled', slotKind: 'cancelled', detail: '', timeText: '' };
     }
-    if (!timed) {
-        return { status: 'Not Started', slot: 'Scheduled', slotKind: 'scheduled', detail: 'Time TBA', timeText: '' };
+    if (status === 'Finished' && result) {
+        return { status, slot: 'Final', slotKind: 'final', detail: score, timeText: '' };
     }
-    return { status: 'Not Started', slot: '', slotKind: 'time', detail: '', timeText: clock };
+    if (!result && isEarlierLocalDay(match, now, timeZone)) {
+        return { status, slot: 'No result yet', slotKind: 'noresult', detail: '', timeText: '' };
+    }
+    if (!result && (status === 'Finished' || startHasPassed(match, now))) {
+        return { status, slot: 'Awaiting score', slotKind: 'awaiting', detail: '', timeText: '' };
+    }
+    if (!timed) {
+        return { status: 'Not Started', slot: '', slotKind: 'time', detail: '', timeText: when };
+    }
+    return { status: 'Not Started', slot: '', slotKind: 'time', detail: '', timeText: when };
 }

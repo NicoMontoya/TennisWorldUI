@@ -430,10 +430,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Chip, slot count, layout toggle, and the red-state banner.
     // Strings go in with textContent — never innerHTML.
+    function picksModeShowsBracket() {
+        return Boolean(bracketMakerCtl && typeof bracketMakerCtl.getMode === 'function'
+            && bracketMakerCtl.getMode() === 'picks');
+    }
+
     function syncDrawOrderChrome() {
         const tools = document.getElementById('drawOrderTools');
         const banner = document.getElementById('drawOrderBanner');
         if (!tools || !banner) return;
+        const layoutOnScreen = picksModeShowsBracket() ? 'bracket' : currentDrawLayout;
 
         const state = resolveDrawOrder(currentDrawPayload, currentDrawRounds);
         tools.textContent = '';
@@ -463,19 +469,19 @@ document.addEventListener('DOMContentLoaded', () => {
             const bracketBtn = document.createElement('button');
             bracketBtn.type = 'button';
             bracketBtn.className = 'view-toggle-btn';
-            if (currentDrawLayout === 'bracket') bracketBtn.classList.add('active');
+            if (layoutOnScreen === 'bracket') bracketBtn.classList.add('active');
             if (state.bracketSecondary) bracketBtn.classList.add('is-secondary');
             bracketBtn.textContent = 'Bracket';
-            bracketBtn.setAttribute('aria-pressed', currentDrawLayout === 'bracket' ? 'true' : 'false');
+            bracketBtn.setAttribute('aria-pressed', layoutOnScreen === 'bracket' ? 'true' : 'false');
             if (state.bracketSecondary) bracketBtn.title = 'Bracket order may be wrong';
             bracketBtn.addEventListener('click', function () { setDrawLayout('bracket'); });
 
             const listBtn = document.createElement('button');
             listBtn.type = 'button';
             listBtn.className = 'view-toggle-btn';
-            if (currentDrawLayout === 'list') listBtn.classList.add('active');
+            if (layoutOnScreen === 'list') listBtn.classList.add('active');
             listBtn.textContent = 'List';
-            listBtn.setAttribute('aria-pressed', currentDrawLayout === 'list' ? 'true' : 'false');
+            listBtn.setAttribute('aria-pressed', layoutOnScreen === 'list' ? 'true' : 'false');
             listBtn.addEventListener('click', function () { setDrawLayout('list'); });
 
             toggle.appendChild(bracketBtn);
@@ -622,6 +628,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderBracketView(drawOverride, mode) {
         const wrapEl = document.getElementById('roundMatchesWrap');
         if (!wrapEl || !currentDrawRounds.length) return;
+        syncDrawOrderChrome();
 
         if (currentDrawIsRR) {
             renderRoundList(0);

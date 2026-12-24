@@ -204,12 +204,20 @@ window.TW = window.TW || {};
                     const isPicked = picked && String(picked) === String(sideKey);
                     row.classList.toggle('bm-picked', !!isPicked);
                     if (!pickable || !bp.isRealKey(sideKey)) return;
-                    // Clicking the player name opens the panel; clicking elsewhere on
-                    // the row makes the pick. We attach to the row but ignore clicks
-                    // that originate on the [data-open-player] name span.
+                    // In picks mode a tap anywhere on a pickable row, including the
+                    // player name, makes the pick and does not open the profile.
                     row.classList.add('bm-clickable');
+                    const nameEl = row.querySelector('[data-open-player]');
+                    if (nameEl && !nameEl.hasAttribute('tabindex')) nameEl.setAttribute('tabindex', '0');
                     row.onclick = function (ev) {
-                        if (ev.target.closest('[data-open-player]')) return; // let panel open
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        makePick(key, sideKey);
+                    };
+                    row.onkeydown = function (ev) {
+                        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+                        if (!ev.target.closest('[data-open-player]') && ev.target !== row) return;
+                        ev.preventDefault();
                         ev.stopPropagation();
                         makePick(key, sideKey);
                     };
@@ -321,7 +329,7 @@ window.TW = window.TW || {};
         controls.syncMode(mode);
         renderNow();
 
-        return { renderNow: renderNow, teardown: teardown, setMode: setMode };
+        return { renderNow: renderNow, teardown: teardown, setMode: setMode, getMode: function () { return mode; } };
     }
 
     // ── Build a match object from a card's data attributes (fallback) ──────────

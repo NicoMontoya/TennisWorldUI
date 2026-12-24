@@ -16,7 +16,7 @@
     /* Text */
     --text-primary:   #141414;
     --text-secondary: #4a4a52;
-    --text-muted:     #8a8a96;
+    --text-muted:     #666670;
     --text-on-dark:   #e8e8e4;
     --text-on-dark-muted: rgba(232,232,228,0.55);
 
@@ -71,7 +71,7 @@
 
     --text-primary:   #e6edf3;
     --text-secondary: #8b949e;
-    --text-muted:     #484f58;
+    --text-muted:     #848d97;
     --text-on-dark:   #e6edf3;
     --text-on-dark-muted: rgba(230,237,243,0.5);
 
@@ -4882,6 +4882,7 @@ html[data-theme="dark"]       .nav-theme-toggle .icon-sun  { display: block; }
     font-family: var(--font-sans);
     font-size: 0.75rem;
     color: var(--text-muted);
+    opacity: 1;
     white-space: nowrap;
     flex-shrink: 0;
 }
@@ -6419,6 +6420,7 @@ html[data-theme="dark"]       .nav-theme-toggle .icon-sun  { display: block; }
 .h2h-pred-title {
     font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em;
     color: var(--text-muted); margin: 0 0 0.5rem;
+    opacity: 1;
 }
 
 /* ── Bracket maker: insights (progress + success probability) ────────────── */
@@ -6982,6 +6984,7 @@ html[data-theme="dark"]       .nav-theme-toggle .icon-sun  { display: block; }
     gap: 0.4rem;
     white-space: nowrap;
     color: var(--text-muted) !important;
+    opacity: 1;
     font-size: 0.72rem !important;
 }
 
