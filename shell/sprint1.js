@@ -677,6 +677,8 @@ function renderRankings(host, model) {
     host.appendChild(skip);
     host.appendChild(el('h1', 's1-title', 'Rankings'));
     renderTour(host, model);
+    const tourGroup = host.querySelector('.s1-segment');
+    if (tourGroup) tourGroup.classList.add('s1-rankings-tour');
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample rankings'));
     if (rankings.rankingDate) host.appendChild(el('p', 's1-note s1-rankings-date', rankings.rankingDate));
     if (rankings.status === 'loading' || rankings.loading) {

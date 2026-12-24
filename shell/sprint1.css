@@ -464,6 +464,12 @@ html[data-tw-preview="sprint1"] .nav-link {
     margin: 0 0 16px;
 }
 
+@media (min-width: 768px) {
+    .s1-rankings-tour {
+        max-width: 320px;
+    }
+}
+
 .s1-skel-card {
     height: 96px;
     margin-bottom: 0.75rem;
