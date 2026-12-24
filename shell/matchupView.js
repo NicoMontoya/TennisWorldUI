@@ -69,7 +69,7 @@ function recordBlock(doc, model) {
         head.appendChild(node);
     });
     block.appendChild(head);
-    block.appendChild(el(doc, 'p', 'mu-score', model.recordText));
+    if (model.recordText) block.appendChild(el(doc, 'p', 'mu-score', model.recordText));
     if (model.lastMet) block.appendChild(el(doc, 'p', 'mu-last', model.lastMet));
     if (model.splits && model.splits.length) {
         const bar = el(doc, 'div', 'mu-bar');
@@ -122,7 +122,6 @@ function meetings(doc, model) {
     const list = el(doc, 'ol', 'mu-meet-list');
     (model.meetings || []).forEach((meeting) => {
         const item = el(doc, 'li', 'mu-meet');
-        item.appendChild(el(doc, 'span', 'mu-m-date', meeting.date));
         item.appendChild(el(doc, 'span', 'mu-m-event', meeting.event));
         item.appendChild(el(doc, 'span', `mu-chip mu-chip-${meeting.surfaceId}`, meeting.surface));
         if (meeting.challenger) item.appendChild(el(doc, 'span', 'mu-challenger', 'Challenger'));
@@ -177,7 +176,7 @@ export function renderMatchup(host, model, doc) {
     filters.appendChild(segments(documentRef, 'Time', SPANS, state.span, 'matchup-span', 'span'));
     lower.appendChild(filters);
 
-    if (state.mode === 'empty' || state.mode === 'nostats') {
+    if (state.mode === 'empty' || state.mode === 'nostats' || state.mode === 'nohistory') {
         const note = el(documentRef, 'div', 'mu-note-block');
         note.appendChild(el(documentRef, 'p', 'mu-status', state.message));
         if (state.showAllSurfaces) {
@@ -193,6 +192,18 @@ export function renderMatchup(host, model, doc) {
         lower.appendChild(faceOff(documentRef, state));
     }
     if (state.showMeetings) lower.appendChild(meetings(documentRef, state));
+    if (state.showCredit) {
+        const credit = el(documentRef, 'p', 'mu-credit');
+        credit.appendChild(documentRef.createTextNode(state.creditBefore || ''));
+        const link = el(documentRef, 'a', 'mu-credit-link', state.creditLicense || '');
+        link.setAttribute('href', 'https://creativecommons.org/licenses/by-nc-sa/4.0/');
+        link.setAttribute('rel', 'noopener noreferrer');
+        credit.appendChild(link);
+        credit.appendChild(documentRef.createTextNode('.'));
+        host.appendChild(lower);
+        host.appendChild(credit);
+        return;
+    }
     host.appendChild(lower);
 }
 

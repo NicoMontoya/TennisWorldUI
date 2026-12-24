@@ -51,7 +51,11 @@ export const STAT_ROWS = [
 
 export const MATCHUP_COPY = {
     never: "They haven't played each other on tour yet.",
+    noHistory: 'No stored match history for this pair.',
     noStats: 'No serve stats for these matches yet.',
+    creditBefore: 'Match history adapted from Jeff Sackmann / Tennis Abstract, ',
+    creditLicense: 'CC BY-NC-SA 4.0',
+    creditHref: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
     showAll: 'Show all surfaces',
     missing: "We couldn't find this matchup.",
     backToday: 'Back to Today',
@@ -188,6 +192,53 @@ function footerLine(mode, n, aN, bN, nameA, nameB, iso, includesChallenger) {
     return date ? `${phrase} \u00b7 data through ${date}` : phrase;
 }
 
+export function displayEventName(name) {
+    const text = String(name || '').trim();
+    if (text === 'Us Open') return 'US Open';
+    if (text === 'Tour Finals') return 'ATP Finals';
+    return text;
+}
+
+export function eventYearLabel(meeting) {
+    const event = displayEventName(meeting && meeting.event);
+    const year = String(meeting && meeting.date || '').slice(0, 4);
+    if (event && /^\d{4}$/.test(year) && !event.includes(year)) return `${event} ${year}`;
+    return event;
+}
+
+// The parenthetical tie-break number is the set loser's points. In an h2h
+// set that value is tiebreak.p2, whichever player lost the set. Taking the
+// lower of p1 and p2 can show the wrong parenthetical.
+export function formatSetScores(sets) {
+    if (!Array.isArray(sets) || !sets.length) return '';
+    const parts = [];
+    for (const set of sets) {
+        const p1 = Number(set && set.p1);
+        const p2 = Number(set && set.p2);
+        if (!Number.isFinite(p1) || !Number.isFinite(p2)) continue;
+        let bit = `${p1}${EN}${p2}`;
+        const loserPoints = set && set.tiebreak ? Number(set.tiebreak.p2) : NaN;
+        if (Number.isFinite(loserPoints)) bit += `(${loserPoints})`;
+        parts.push(bit);
+    }
+    return parts.join(' ');
+}
+
+export function displayScore(score, sets) {
+    const fromSets = formatSetScores(sets);
+    const raw = fromSets || String(score || '').trim();
+    if (!raw) return '';
+    if (/^(w\/o|walkover)$/i.test(raw)) return 'W/O';
+    return raw
+        .replace(/(\d)\s*-\s*(\d)/g, `$1${EN}$2`)
+        .replace(/\bRET\b/gi, 'Ret.');
+}
+
+export function recordThroughCopy(meeting) {
+    const label = eventYearLabel(meeting);
+    return label ? `Record through ${label}` : '';
+}
+
 export function recordAsOfCopy(iso) {
     const date = formatLongDate(iso);
     return date ? `Record as of ${date}` : '';
@@ -296,7 +347,8 @@ function sampleCount(block, meetings) {
 
 function blockAt(map, surface, span) {
     if (!map || typeof map !== 'object') return null;
-    const block = map[`${surface}:${span}`];
+    // Fixtures use all:career. The live API uses career-all.
+    const block = map[`${surface}:${span}`] || map[`${span}-${surface}`];
     return block && typeof block === 'object' ? block : null;
 }
 
@@ -356,11 +408,11 @@ export function shareTitle(players) {
 export function lastMetLine(meeting, players) {
     if (!meeting || typeof meeting !== 'object') return '';
     const year = String(meeting.date || '').slice(0, 4);
-    const event = String(meeting.event || '').trim();
+    const event = displayEventName(meeting.event);
     const eventLabel = year && event && !event.includes(year) ? `${event} ${year}` : event;
     const winner = (players || []).find((player) => String(player.id) === String(meeting.winnerId));
     const who = winner ? lastName(winner.name) : '';
-    const score = String(meeting.score || '').trim();
+    const score = displayScore(meeting.score, meeting.setScores);
     const result = who && score ? `${who} won ${score}` : (who || score);
     const bits = [eventLabel, meeting.round, result].map((bit) => String(bit || '').trim()).filter(Boolean);
     if (!bits.length) return '';
@@ -399,12 +451,12 @@ function meetingRows(meetings, players) {
         const winner = players.find((player) => String(player.id) === String(meeting.winnerId));
         const surfaceId = normalizeSurface(meeting.surface);
         return {
-            date: formatShortDate(meeting.date),
-            event: String(meeting.event || ''),
+            date: '',
+            event: eventYearLabel(meeting),
             surfaceId,
             surface: surfaceId.charAt(0).toUpperCase() + surfaceId.slice(1),
             round: String(meeting.round || ''),
-            score: String(meeting.score || ''),
+            score: displayScore(meeting.score, meeting.setScores),
             winner: winner ? winner.name : '',
             noStats: meeting.hasStats !== true,
             challenger: meetingLevel(meeting) === 'challenger',
@@ -467,7 +519,10 @@ export function presentMatchup(payload, options = {}) {
     const h2hBlock = blockAt(data.stats, surface, span);
     const n = sampleCount(h2hBlock, filtered);
     let mode = 'h2h';
-    if (!met) mode = 'never';
+    // Live API today omits history. Only an explicit stored:false means the
+    // pair has no stored history. A bare 0-0 from the current API stays 0-0.
+    if (data.history && data.history.stored === false) mode = 'nohistory';
+    else if (!met) mode = 'never';
     else if (!filtered.length) mode = 'empty';
     else if (data.linked === false) mode = 'nostats';
     else if (n >= MIN_H2H_MEETINGS && h2hBlock) mode = 'h2h';
@@ -492,14 +547,16 @@ export function presentMatchup(payload, options = {}) {
         title: shareTitle(players),
         players,
         context: contextLine(options.upcoming || data.upcoming),
-        recordText: `${winsA}${EN}${winsB}`,
-        leader,
-        lastMet: met ? lastMetLine(last, players) : '',
-        recordAsOf: recordAsOfCopy(data.recordAsOf),
+        recordText: mode === 'nohistory' ? '' : `${winsA}${EN}${winsB}`,
+        leader: mode === 'nohistory' ? '' : leader,
+        lastMet: met && mode !== 'nohistory' ? lastMetLine(last, players) : '',
+        recordAsOf: mode === 'nohistory' ? '' : recordThroughCopy(last),
         splits: (splitsOf(record.bySurface).some((row) => row.a + row.b > 0) ? splitsOf(record.bySurface) : []),
         surface,
         span,
-        message: mode === 'never'
+        message: mode === 'nohistory'
+            ? MATCHUP_COPY.noHistory
+            : mode === 'never'
             ? MATCHUP_COPY.never
             : mode === 'empty'
                 ? filterEmptyCopy(surface)
@@ -525,7 +582,11 @@ export function presentMatchup(payload, options = {}) {
                 !!(data.tourAvg && data.tourAvg.includesChallenger === true),
             )
             : '',
-        meetings: mode === 'never' || mode === 'empty' ? [] : meetingRows(filtered, players),
+        meetings: mode === 'never' || mode === 'empty' || mode === 'nohistory' ? [] : meetingRows(filtered, players),
         showMeetings: mode === 'h2h' || mode === 'tour' || mode === 'nostats',
+        showCredit: !!(data.source && data.source.matchLog === true) && mode !== 'nohistory' && mode !== 'never',
+        creditBefore: MATCHUP_COPY.creditBefore,
+        creditLicense: MATCHUP_COPY.creditLicense,
+        creditHref: MATCHUP_COPY.creditHref,
     };
 }
