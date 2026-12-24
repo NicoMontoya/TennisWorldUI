@@ -26,6 +26,7 @@ const SHELL_ASSETS = [
     '/player.html',
     '/styles.css',
     '/shared.js',
+    '/scoreAge.js',
     '/player-panel.js',
     '/components/RivalryArc.js',
     '/components/H2HPresenter.js',

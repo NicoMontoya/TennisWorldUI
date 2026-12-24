@@ -123,6 +123,8 @@ describe('shared live score age rule', () => {
         expect(read('./shell/derive.js')).not.toMatch(/Scores may be a few minutes behind/);
         expect(read('./scores.js')).toMatch(/function gameText\(\) \{\s*return '';/);
         expect(read('./shell/picks.js')).toMatch(/locked/);
+        expect(read('./sw.js')).toMatch(/'\/scoreAge\.js'/);
+        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v59'/);
     });
 });
 
