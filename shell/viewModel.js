@@ -91,7 +91,10 @@ function playersById(players) {
         if (!player || player.id == null) return;
         map.set(`${tourKey(player.tour)}:${player.id}`, player);
     });
-    map.lookup = (id, tour) => map.get(`${tourKey(tour)}:${id}`) || null;
+    map.lookup = (id, tour) => {
+        if (tour !== 'ATP' && tour !== 'WTA') return null;
+        return map.get(`${tour}:${id}`) || null;
+    };
     return map;
 }
 
@@ -639,6 +642,7 @@ function playerModel(data, route, players, now, timeZone) {
 }
 
 function tournamentModel(data, route, players, now, timeZone) {
+    if (route.tour !== 'ATP' && route.tour !== 'WTA') return { missing: true };
     const tournament = (data.tournaments || []).find((item) => item.id === route.entityId && item.tour === route.tour);
     if (!tournament) return { missing: true };
     const matches = (data.matches || [])

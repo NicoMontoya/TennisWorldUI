@@ -125,6 +125,10 @@ html[data-tw-preview="sprint1"] .nav-link {
     padding: 0.8rem 0;
 }
 
+.s1-choice {
+    padding: 0.35rem 0 0.7rem;
+}
+
 .s1-hit {
     min-height: 44px;
     min-width: 44px;

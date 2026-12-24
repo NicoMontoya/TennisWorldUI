@@ -159,7 +159,9 @@ export function parseLocation(pathname, search) {
     const state = STATES.has(params.get('state')) ? params.get('state') : 'ready';
     const session = params.get('session') === 'sample' ? 'sample' : null;
     const board = BOARDS.has(params.get('board')) ? params.get('board') : 'open';
-    const tour = tourFromPath || parseTour(params.get('tour')) || 'ATP';
+    // Legacy /p/{digits} and /t/{digits} wait for loaded data before a tour
+    // is chosen. Do not default those links to ATP.
+    const tour = tourFromPath || (legacyEntity ? null : (parseTour(params.get('tour')) || 'ATP'));
 
     return {
         view,
@@ -238,4 +240,38 @@ export function hrefFor(route, currentPath) {
 
     const query = params.toString();
     return query ? `${path}?${query}` : path;
+}
+
+export function resolveLegacyEntity(route, data) {
+    if (!route || !route.legacyEntity || !route.entityId) {
+        return { status: 'ready', route };
+    }
+    const hits = [];
+    const source = route.view === 'player' ? (data && data.players) : (data && data.tournaments);
+    (source || []).forEach((item) => {
+        if (!item || item.id !== route.entityId) return;
+        if (item.tour !== 'ATP' && item.tour !== 'WTA') return;
+        if (hits.some((hit) => hit.tour === item.tour)) return;
+        hits.push({
+            tour: item.tour,
+            name: String(item.name || (route.view === 'player' ? 'Player' : 'Tournament')),
+        });
+    });
+    hits.sort((a, b) => (a.tour === 'WTA' ? 1 : 0) - (b.tour === 'WTA' ? 1 : 0));
+    if (hits.length === 1) {
+        const next = { ...route, tour: hits[0].tour, legacyEntity: false };
+        return { status: 'replace', route: next, href: hrefFor(next, route.fileMode ? '/sprint1.html' : '/today') };
+    }
+    if (hits.length === 2) {
+        return {
+            status: 'choice',
+            heading: route.view === 'player' ? 'Which player?' : 'Which tournament?',
+            choices: hits.map((hit) => ({
+                name: hit.name,
+                tour: hit.tour,
+                href: hrefFor({ ...route, tour: hit.tour, legacyEntity: false }, route.fileMode ? '/sprint1.html' : '/today'),
+            })),
+        };
+    }
+    return { status: 'empty', route };
 }

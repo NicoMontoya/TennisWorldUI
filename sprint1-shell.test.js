@@ -5,7 +5,7 @@ import { deriveMatchPhase, formatStartLocal, isSameLocalDay, tournamentChip } fr
 import { SAMPLE_NOW, buildSampleDataset } from './shell/fixtures.js';
 import { applyNav, planClick } from './shell/navPlan.js';
 import { sampleFixturesAllowed } from './shell/previewGate.js';
-import { hrefFor, parseLocation } from './shell/router.js';
+import { hrefFor, parseLocation, resolveLegacyEntity } from './shell/router.js';
 import { buildView, sanitizeDisplayName, viewerFromUser } from './shell/viewModel.js';
 import { classify, ensureSample } from './scripts/sprint1-preview.mjs';
 
@@ -362,10 +362,10 @@ describe('player and tournament links', () => {
             view: 'tournament', entityId: '21364', tour: 'ATP', tab: 'draw',
         });
         expect(parseLocation('/p/88766', '?tour=WTA')).toMatchObject({
-            view: 'player', entityId: '88766', tour: 'WTA', legacyEntity: true,
+            view: 'player', entityId: '88766', tour: null, legacyEntity: true,
         });
         expect(parseLocation('/t/21364', '')).toMatchObject({
-            view: 'tournament', entityId: '21364', tour: 'ATP', legacyEntity: true,
+            view: 'tournament', entityId: '21364', tour: null, legacyEntity: true,
         });
         expect(parseLocation('/sprint1.html', '?view=player&id=47275&tour=WTA')).toMatchObject({
             view: 'player', entityId: '47275', tour: 'WTA', fileMode: true,
@@ -505,14 +505,78 @@ describe('player and tournament links', () => {
 
     it('rewrites a legacy digits link in the shell and keeps textContent rendering', () => {
         const app = read('./shell/sprint1.js');
-        expect(app).toMatch(/canonicalizeLegacyEntity/);
+        expect(app).toMatch(/resolveLegacyEntity/);
         expect(app).toMatch(/legacyEntity/);
-        expect(app).toMatch(/Today/);
         expect(app).not.toMatch(/innerHTML|insertAdjacentHTML/);
         expect(read('./sw.js')).toMatch(/pathname\.startsWith\('\/p\/'\)/);
         expect(read('./sw.js')).toMatch(/pathname\.startsWith\('\/t\/'\)/);
         expect(read('./shell/liveFeed.js')).toMatch(/\/api\/fixtures/);
         expect(read('./shell/liveFeed.js')).not.toMatch(/\/api\/players/);
+    });
+
+    it('resolves an id-only link after data arrives and never assumes ATP', () => {
+        const route = parseLocation('/p/83795', '');
+        expect(route.tour).toBeNull();
+        const pending = resolveLegacyEntity(route, { players: [], tournaments: [] });
+        expect(pending.status).toBe('empty');
+        expect(pending.route.legacyEntity).toBe(true);
+
+        const later = {
+            players: [
+                { id: '83795', tour: 'WTA', name: 'Alana Subasic' },
+            ],
+            tournaments: [],
+        };
+        const one = resolveLegacyEntity(route, later);
+        expect(one.status).toBe('replace');
+        expect(one.href).toBe('/p/wta/83795');
+        expect(one.route.tour).toBe('WTA');
+
+        const both = resolveLegacyEntity(route, {
+            players: [
+                { id: '83795', tour: 'ATP', name: 'Jaime Faria' },
+                { id: '83795', tour: 'WTA', name: 'Alana Subasic' },
+            ],
+        });
+        expect(both.status).toBe('choice');
+        expect(both.heading).toBe('Which player?');
+        expect(both.choices).toEqual([
+            { name: 'Jaime Faria', tour: 'ATP', href: '/p/atp/83795' },
+            { name: 'Alana Subasic', tour: 'WTA', href: '/p/wta/83795' },
+        ]);
+
+        const tournamentRoute = parseLocation('/t/21364', '');
+        const tournamentBoth = resolveLegacyEntity(tournamentRoute, {
+            tournaments: [
+                { id: '21364', tour: 'ATP', name: 'ATP Open' },
+                { id: '21364', tour: 'WTA', name: 'WTA Open' },
+            ],
+        });
+        expect(tournamentBoth.status).toBe('choice');
+        expect(tournamentBoth.heading).toBe('Which tournament?');
+        expect(tournamentBoth.choices.map((row) => row.tour)).toEqual(['ATP', 'WTA']);
+
+        const unresolved = buildView({
+            data: {
+                mode: 'live',
+                now: NOW,
+                fetchedAt: null,
+                stale: false,
+                error: null,
+                neverHadData: false,
+                tournaments: [],
+                matches: [],
+                players: [{ id: '83795', tour: 'ATP', name: 'Jaime Faria', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] }],
+                meetings: [],
+                gates: [],
+            },
+            route,
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(unresolved.player.missing).toBe(true);
+        expect(unresolved.player.name).toBeUndefined();
     });
 });
 
