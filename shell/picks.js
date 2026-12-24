@@ -15,6 +15,16 @@ export const PICKS_COPY = {
     locked: 'Locked',
     lockedError: 'That match is locked.',
     saveError: "Couldn't save your pick. Try again.",
+    saveHeld: "Couldn't save this pick.",
+    signInSave: 'Sign in to save your pick.',
+    boardPaused: "The leaderboard is paused. Picks on matches that finish during the pause won't count.",
+    pausedAll: 'Picks are paused while we update the schedule.',
+    matchPaused: 'This match is paused while we update the schedule.',
+    pausedAtp: 'ATP picks are paused while we update the schedule.',
+    pausedWta: 'WTA picks are paused while we update the schedule.',
+    someHidden: 'Some matches are missing while we update the schedule.',
+    notCountedCorrect: 'Correct \u00b7 Not counted',
+    notCountedWrong: 'Wrong \u00b7 Not counted',
     pending: 'Pending',
     correct: 'Correct',
     wrong: 'Wrong',
@@ -180,8 +190,45 @@ export function readMinePayload(data) {
             player1Name: text(row.player1Name),
             player2Key: text(row.player2Key),
             player2Name: text(row.player2Name),
+            counts: row.counts === true ? true : row.counts === false ? false : null,
         };
     }).filter(Boolean);
+}
+
+export function readSomeHidden(data) {
+    return Boolean(data && data.someHidden === true);
+}
+
+export function readPausedTours(data) {
+    const raw = data && Array.isArray(data.pausedTours) ? data.pausedTours : [];
+    const tours = [];
+    raw.forEach((item) => {
+        if ((item === 'ATP' || item === 'WTA') && !tours.includes(item)) tours.push(item);
+    });
+    return tours;
+}
+
+export function pausedTourNotice(pausedTours) {
+    const tours = Array.isArray(pausedTours) ? pausedTours : [];
+    const atp = tours.includes('ATP');
+    const wta = tours.includes('WTA');
+    if (atp && wta) return PICKS_COPY.pausedAll;
+    if (wta) return PICKS_COPY.pausedWta;
+    if (atp) return PICKS_COPY.pausedAtp;
+    return '';
+}
+
+export function isLockedSave(status, code) {
+    const key = typeof code === 'string' ? code : '';
+    return key === 'locked' || (status === 409 && !key);
+}
+
+export function saveFailureCopy(status, code) {
+    const key = typeof code === 'string' ? code : '';
+    if (isLockedSave(status, key)) return PICKS_COPY.lockedError;
+    if (key === 'other_tour' || key === 'tour_required') return PICKS_COPY.saveHeld;
+    if (key === 'schedule_old') return PICKS_COPY.matchPaused;
+    return '';
 }
 
 export function readLeaderboardPayload(data) {
@@ -248,11 +295,14 @@ export function groupOpenMatches(matches) {
 export function tallyPicks(rows) {
     let correct = 0;
     let wrong = 0;
+    let points = 0;
     (rows || []).forEach((row) => {
-        if (row.result === 'correct') correct += 1;
-        else if (row.result === 'wrong') wrong += 1;
+        if (row.result === 'correct') {
+            correct += 1;
+            if (row.counts !== false) points += 1;
+        } else if (row.result === 'wrong') wrong += 1;
     });
-    return { correct, wrong, points: correct };
+    return { correct, wrong, points };
 }
 
 export function meRecordLine(rows) {
@@ -273,12 +323,16 @@ function mineRowView(row) {
     let mark = '';
     let extra = '';
     if (row.result === 'correct') {
-        label = PICKS_COPY.correct;
         mark = PICKS_COPY.check;
-        extra = PICKS_COPY.plus;
+        if (row.counts === false) {
+            label = PICKS_COPY.notCountedCorrect;
+        } else {
+            label = PICKS_COPY.correct;
+            extra = PICKS_COPY.plus;
+        }
     } else if (row.result === 'wrong') {
-        label = PICKS_COPY.wrong;
         mark = PICKS_COPY.cross;
+        label = row.counts === false ? PICKS_COPY.notCountedWrong : PICKS_COPY.wrong;
     } else if (row.result === 'void') {
         label = voidReasonLabel(row.voidReason);
     }
@@ -313,7 +367,15 @@ export function presentPicks(state, options = {}) {
         pointsLabel: pointsLabel(row.points),
         mine: row.isMe === true,
     }));
-    const groups = groupOpenMatches(source.open).map((group) => ({
+    const pausedTours = Array.isArray(source.pausedTours) ? source.pausedTours : [];
+    const bothPaused = pausedTours.includes('ATP') && pausedTours.includes('WTA');
+    const openNotice = pausedTourNotice(pausedTours);
+    const countingPaused = source.countingPaused === true;
+    const someHidden = source.someHidden === true && !bothPaused;
+    const openMatches = (Array.isArray(source.open) ? source.open : []).filter((match) => (
+        !pausedTours.includes(match.tour)
+    ));
+    const groups = groupOpenMatches(openMatches).map((group) => ({
         key: group.key,
         name: group.name,
         tour: group.tour,
@@ -348,7 +410,10 @@ export function presentPicks(state, options = {}) {
         loading,
         loadError: phase === 'error' ? (source.loadError || '') : '',
         groups,
-        emptyOpen: ready && !groups.length ? PICKS_COPY.emptyOpen : '',
+        countingPauseNotice: ready && countingPaused && groups.length ? PICKS_COPY.boardPaused : '',
+        openNotice: ready ? openNotice : '',
+        someHiddenNotice: ready && someHidden ? PICKS_COPY.someHidden : '',
+        emptyOpen: ready && !groups.length && !openNotice && !someHidden ? PICKS_COPY.emptyOpen : '',
         mine: {
             showRecord: ready && mineRows.length > 0,
             record: `${tally.correct}\u2013${tally.wrong}`,
@@ -357,8 +422,9 @@ export function presentPicks(state, options = {}) {
             empty: ready && !mineRows.length ? PICKS_COPY.emptyMine : '',
         },
         board: {
-            rows: boardRows,
-            empty: ready && !boardRows.length ? PICKS_COPY.emptyBoard : '',
+            rows: countingPaused ? [] : boardRows,
+            empty: countingPaused ? '' : (ready && !boardRows.length ? PICKS_COPY.emptyBoard : ''),
+            notice: ready && countingPaused ? PICKS_COPY.boardPaused : '',
         },
         meLine: meRecordLine(mineRows),
     };
@@ -418,7 +484,12 @@ export function reducePicks(state, action) {
                     generation,
                 })),
             },
-            request: { matchKey: match.matchKey, playerKey: action.playerKey, generation },
+            request: {
+                matchKey: match.matchKey,
+                playerKey: action.playerKey,
+                generation,
+                tour: match.tour === 'ATP' || match.tour === 'WTA' ? match.tour : '',
+            },
         };
     }
 
@@ -449,10 +520,19 @@ export function reducePicks(state, action) {
     }
 
     if (action.type === 'fail') {
-        if (action.status === 409) {
+        if (action.status === 401) {
+            return {
+                state: {
+                    ...idleBoard(),
+                    auth: 'signed-out',
+                    signedOutAfterSave: true,
+                },
+                request: null,
+            };
+        }
+        if (isLockedSave(action.status, action.code)) {
             errors[match.matchKey] = PICKS_COPY.lockedError;
-            const playerKey = action.generation === match.generation ? (action.playerKey || match.pick) : match.pick;
-            const nextMatch = { ...match, pick: playerKey, savedPick: playerKey, locked: true };
+            const nextMatch = { ...match, pick: match.savedPick || null, locked: true };
             return {
                 state: { ...base, errors, open: replaceMatch(open, match.matchKey, () => nextMatch) },
                 request: null,
@@ -461,9 +541,9 @@ export function reducePicks(state, action) {
         if (action.generation != null && action.generation !== match.generation) {
             return { state: base, request: null };
         }
-        const auth = action.status === 401 ? 'signed-out' : action.status === 403 ? 'guest' : '';
+        const auth = action.status === 403 ? 'guest' : '';
         if (action.status === 429) errors[match.matchKey] = rateLimitMessage(action.retryAfter);
-        else if (!auth) errors[match.matchKey] = PICKS_COPY.saveError;
+        else if (!auth) errors[match.matchKey] = saveFailureCopy(action.status, action.code) || PICKS_COPY.saveError;
         else delete errors[match.matchKey];
         return {
             state: {
@@ -493,6 +573,7 @@ export function actionFromSave(pending, result) {
     return {
         type: 'fail',
         status: result.status,
+        code: typeof result.code === 'string' ? result.code : '',
         retryAfter: retryAfterSeconds(result.retryAfter),
         ...common,
     };
@@ -507,11 +588,11 @@ export function rowOffScreen(row, frame) {
 }
 
 export function emptyBoardState() {
-    return { phase: 'ready', open: [], mine: [], board: [], errors: {} };
+    return { phase: 'ready', open: [], mine: [], board: [], errors: {}, pausedTours: [], countingPaused: false, someHidden: false };
 }
 
 export function idleBoard() {
-    return { phase: 'idle', open: [], mine: [], board: [], errors: {} };
+    return { phase: 'idle', open: [], mine: [], board: [], errors: {}, pausedTours: [], countingPaused: false, someHidden: false };
 }
 
 export function sampleBoard(now) {

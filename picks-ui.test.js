@@ -153,13 +153,14 @@ describe('picks contract matches the API payloads', () => {
         ].sort());
     });
 
-    it('posts only matchKey and playerKey', async () => {
-        expect(pickRequestBody('atp-finals-sf1', 'sinner')).toEqual({
+    it('posts matchKey, playerKey, and tour', async () => {
+        expect(pickRequestBody('atp-finals-sf1', 'sinner', 'ATP')).toEqual({
             matchKey: 'atp-finals-sf1',
             playerKey: 'sinner',
+            tour: 'ATP',
         });
         const calls = [];
-        await savePick('atp-finals-sf1', 'sinner', {
+        await savePick('atp-finals-sf1', 'sinner', 'ATP', {
             fetch: async (url, opts) => {
                 calls.push({ url, opts });
                 return new Response(JSON.stringify({ ok: true, data: PICKS_API_FIXTURES.save }), {
@@ -173,8 +174,8 @@ describe('picks contract matches the API payloads', () => {
         expect(calls[0].opts.credentials).toBe('include');
         expect(calls[0].opts.headers['Content-Type']).toBe('application/json');
         expect(calls[0].opts.headers.Authorization).toBeUndefined();
-        expect(JSON.parse(calls[0].opts.body)).toEqual({ matchKey: 'atp-finals-sf1', playerKey: 'sinner' });
-        expect(Object.keys(JSON.parse(calls[0].opts.body)).sort()).toEqual(['matchKey', 'playerKey']);
+        expect(JSON.parse(calls[0].opts.body)).toEqual({ matchKey: 'atp-finals-sf1', playerKey: 'sinner', tour: 'ATP' });
+        expect(Object.keys(JSON.parse(calls[0].opts.body)).sort()).toEqual(['matchKey', 'playerKey', 'tour']);
     });
 
     it('loads the three member reads and stops on 401 and 403', async () => {
@@ -284,7 +285,7 @@ describe('lock copy and void reasons', () => {
 describe('optimistic pick, revert, and 409', () => {
     it('fills the pick, ignores a second tap, and reverts on a save error', () => {
         const tapped = reducePicks(ready([openMatch()]), { type: 'tap', matchKey: 'm1', playerKey: 'sinner' });
-        expect(tapped.request).toEqual({ matchKey: 'm1', playerKey: 'sinner', generation: 1 });
+        expect(tapped.request).toEqual({ matchKey: 'm1', playerKey: 'sinner', generation: 1, tour: 'ATP' });
         expect(tapped.state.open[0].pick).toBe('sinner');
         const again = reducePicks(tapped.state, { type: 'tap', matchKey: 'm1', playerKey: 'sinner' });
         expect(again.request).toBeNull();
@@ -304,12 +305,15 @@ describe('optimistic pick, revert, and 409', () => {
 
         const signedOut = reducePicks(tapped.state, actionFromSave(tapped.request, { ok: false, status: 401 }));
         expect(signedOut.state.auth).toBe('signed-out');
-        expect(signedOut.state.open[0].pick).toBeNull();
+        expect(signedOut.state.open).toEqual([]);
+        expect(signedOut.state.mine).toEqual([]);
+        expect(signedOut.state.board).toEqual([]);
+        expect(signedOut.state.signedOutAfterSave).toBe(true);
         const guest = reducePicks(tapped.state, actionFromSave(tapped.request, { ok: false, status: 403 }));
         expect(guest.state.auth).toBe('guest');
     });
 
-    it('flips a 409 into a locked card and keeps the pick', () => {
+    it('flips a 409 into a locked card and goes back to the saved pick', () => {
         const tapped = reducePicks(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz' })]), {
             type: 'tap',
             matchKey: 'm1',
@@ -317,7 +321,8 @@ describe('optimistic pick, revert, and 409', () => {
         });
         const locked = reducePicks(tapped.state, actionFromSave(tapped.request, { ok: false, status: 409 }));
         expect(locked.state.open[0].locked).toBe(true);
-        expect(locked.state.open[0].pick).toBe('sinner');
+        expect(locked.state.open[0].pick).toBe('alcaraz');
+        expect(locked.state.open[0].savedPick).toBe('alcaraz');
         expect(locked.state.errors.m1).toBe('That match is locked.');
         expect(lockLabel(locked.state.open[0], Date.parse('2026-11-21T12:00:00.000Z'), 'UTC')).toBe('Locked');
 
@@ -333,7 +338,15 @@ describe('optimistic pick, revert, and 409', () => {
         expect(host.textContent).toContain('Jannik Sinner');
         const picked = walk(host).find((node) => node.getAttribute && node.getAttribute('aria-pressed') === 'true');
         expect(picked.disabled).toBe(true);
-        expect(picked.getAttribute('aria-label')).toBe('Locked, Jannik Sinner');
+        expect(picked.getAttribute('aria-label')).toBe('Locked, Carlos Alcaraz');
+    });
+
+    it('shows no pick when the first save is refused as locked', () => {
+        const tapped = reducePicks(ready([openMatch()]), { type: 'tap', matchKey: 'm1', playerKey: 'sinner' });
+        const locked = reducePicks(tapped.state, actionFromSave(tapped.request, { ok: false, status: 409, code: 'locked' }));
+        expect(locked.state.open[0].locked).toBe(true);
+        expect(locked.state.open[0].pick).toBeNull();
+        expect(locked.state.mine).toEqual([]);
     });
 
     it('renders names with textContent and aria-label attributes', () => {
@@ -508,10 +521,10 @@ describe('picks segment stays on back', () => {
     });
 });
 
-describe('service worker tw-v58', () => {
+describe('service worker tw-v59', () => {
     it('never caches /api/picks or /api/leaderboard', () => {
         const sw = read('sw.js');
-        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
+        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v59'/);
         expect(sw).toMatch(/pathname === '\/api\/picks' \|\| pathname\.startsWith\('\/api\/picks\/'\)/);
         expect(sw).toMatch(/pathname === '\/api\/leaderboard' \|\| pathname\.startsWith\('\/api\/leaderboard\/'\)/);
         expect(sw).toMatch(/if \(isPrivateApi\(url\.pathname\)\)/);
