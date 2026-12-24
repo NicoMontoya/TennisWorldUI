@@ -581,17 +581,24 @@ function rankingsModel(data, route, players) {
     };
 }
 
+function tournamentOnTour(data, tournamentId, tour) {
+    return (data.tournaments || []).find((item) => item.id === tournamentId && item.tour === tour) || null;
+}
+
 function playerModel(data, route, players, now, timeZone) {
     const player = players.lookup(route.entityId, route.tour);
     if (!player) return null;
-    const related = (data.matches || []).filter((match) => match.player1Id === player.id || match.player2Id === player.id);
+    const related = (data.matches || []).filter((match) => {
+        if (match.player1Id !== player.id && match.player2Id !== player.id) return false;
+        return Boolean(tournamentOnTour(data, match.tournamentId, player.tour));
+    });
     const next = related
         .map((match) => ({ match, phase: deriveMatchPhase(match, now) }))
         .filter((item) => item.phase === 'live' || item.phase === 'upcoming' || item.phase === 'scheduled')
         .sort((a, b) => compareMatchOrder(a.match, b.match, timeZone))[0];
     let nextRow = null;
     if (next) {
-        const tournament = (data.tournaments || []).find((item) => item.id === next.match.tournamentId);
+        const tournament = tournamentOnTour(data, next.match.tournamentId, player.tour);
         if (tournament) nextRow = matchRow(next.match, tournament, players, route, now, timeZone);
     }
     const recent = related
@@ -599,7 +606,7 @@ function playerModel(data, route, players, now, timeZone) {
         .sort((a, b) => compareMatchOrder(b, a, timeZone))
         .slice(0, 5)
         .map((match) => {
-            const tournament = data.tournaments.find((item) => item.id === match.tournamentId);
+            const tournament = tournamentOnTour(data, match.tournamentId, player.tour);
             const opponentId = match.player1Id === player.id ? match.player2Id : match.player1Id;
             const opponent = players.lookup(opponentId, player.tour);
             const won = match.winnerId === player.id;

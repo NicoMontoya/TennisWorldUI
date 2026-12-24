@@ -446,6 +446,63 @@ describe('player and tournament links', () => {
         expect(wrongTournament.schedule).toBeNull();
     });
 
+    it('keeps next match and recent results on the linked tour when an id is shared', () => {
+        const data = {
+            mode: 'live',
+            now: NOW,
+            fetchedAt: '2026-11-07T18:00:00.000Z',
+            stale: false,
+            error: null,
+            neverHadData: false,
+            tournaments: [
+                { id: '100', tour: 'ATP', name: 'Lisbon ATP', tier: 'ATP', tierClass: 'tour', surface: 'hard', startDate: '2026-11-02', endDate: '2026-11-08' },
+                { id: '200', tour: 'WTA', name: 'Lisbon WTA', tier: 'WTA', tierClass: 'tour', surface: 'hard', startDate: '2026-11-02', endDate: '2026-11-08' },
+            ],
+            players: [
+                { id: '83795', tour: 'ATP', name: 'Jaime Faria', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] },
+                { id: '83795', tour: 'WTA', name: 'Alana Subasic', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] },
+                { id: '11', tour: 'ATP', name: 'ATP Opponent', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] },
+                { id: '22', tour: 'WTA', name: 'WTA Opponent', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] },
+            ],
+            matches: [
+                { id: 'atp-next', tournamentId: '100', player1Id: '83795', player2Id: '11', startsAtUtc: '2026-11-07T20:00:00.000Z', isLive: false, winnerId: null, setScores: [], finished: false },
+                { id: 'wta-next', tournamentId: '200', player1Id: '83795', player2Id: '22', startsAtUtc: '2026-11-07T21:00:00.000Z', isLive: false, winnerId: null, setScores: [], finished: false },
+                { id: 'atp-final', tournamentId: '100', player1Id: '83795', player2Id: '11', startsAtUtc: '2026-11-06T16:00:00.000Z', isLive: false, winnerId: '83795', setScores: ['6-4', '6-2'], finished: true },
+                { id: 'wta-final', tournamentId: '200', player1Id: '83795', player2Id: '22', startsAtUtc: '2026-11-06T17:00:00.000Z', isLive: false, winnerId: '22', setScores: ['6-3', '6-1'], finished: true },
+            ],
+            meetings: [],
+            gates: [],
+        };
+        const atp = buildView({
+            data,
+            route: parseLocation('/p/atp/83795', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const wta = buildView({
+            data,
+            route: parseLocation('/p/wta/83795', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(atp.player.name).toBe('Jaime Faria');
+        expect(atp.player.next.tournamentName).toBe('Lisbon ATP');
+        expect(atp.player.next.p2.name).toBe('ATP Opponent');
+        expect(atp.player.recent).toHaveLength(1);
+        expect(atp.player.recent[0].text).toContain('ATP Opponent');
+        expect(atp.player.recent[0].text).toContain('Lisbon ATP');
+        expect(atp.player.recent[0].text).not.toContain('WTA Opponent');
+        expect(wta.player.name).toBe('Alana Subasic');
+        expect(wta.player.next.tournamentName).toBe('Lisbon WTA');
+        expect(wta.player.next.p2.name).toBe('WTA Opponent');
+        expect(wta.player.recent).toHaveLength(1);
+        expect(wta.player.recent[0].text).toContain('WTA Opponent');
+        expect(wta.player.recent[0].text).toContain('Lisbon WTA');
+        expect(wta.player.recent[0].text).not.toContain('ATP Opponent');
+    });
+
     it('rewrites a legacy digits link in the shell and keeps textContent rendering', () => {
         const app = read('./shell/sprint1.js');
         expect(app).toMatch(/canonicalizeLegacyEntity/);
