@@ -34,6 +34,19 @@ function drawPayload() {
                     winner: 'player1',
                     isLive: false,
                     setScores: ['6-3', '6-2'],
+                }, {
+                    matchKey: 'sf2',
+                    round: 'Semifinals',
+                    roundId: 10,
+                    tournamentKey: 'ta',
+                    player1Key: 'p2',
+                    player2Key: 'p8',
+                    player1Name: 'Bea',
+                    player2Name: 'Dee',
+                    status: 'Finished',
+                    winner: 'player1',
+                    isLive: false,
+                    setScores: ['6-1', '6-4'],
                 }],
             },
             {
@@ -113,6 +126,7 @@ describe('draws live scores', () => {
                     unobserve() {}
                     disconnect() {}
                 };
+                window.HTMLElement.prototype.scrollIntoView = function () {};
                 window.fetch = async (href) => {
                     const path = String(href);
                     calls.push(path);
@@ -183,6 +197,7 @@ describe('draws live scores', () => {
         const bracket = window.document.getElementById('roundMatchesWrap').textContent;
         expect(window.document.querySelector('.db-card')).toBeTruthy();
         expect(bracket).toMatch(/Live/);
+        expect(bracket).toContain('Bea');
         expect(bracket).toContain('6');
         expect(bracket).toContain('4');
         clickList(window);
@@ -329,7 +344,7 @@ describe('draws live scores', () => {
         const list = window.document.getElementById('roundMatchesWrap').textContent;
         expect(list).not.toMatch(/\bLive\b/);
         expect(list).toContain('6-4');
-        const finalRow = [...window.document.querySelectorAll('.draw-row-flat')].find((row) => row.textContent.includes('Bea'));
+        const finalRow = [...window.document.querySelectorAll('.draw-row-flat')].find((row) => row.textContent.includes('Ada') && row.textContent.includes('Bea'));
         expect(finalRow.className).not.toMatch(/draw-row-done/);
         expect(finalRow.querySelector('.draw-won')).toBeFalsy();
     });

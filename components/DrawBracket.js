@@ -356,7 +356,8 @@ window.TW = window.TW || {};
         const updateAt = (typeof TW !== 'undefined') ? TW.drawScoreUpdatedAt : null;
         const shown = age ? age.displayFor(m, updateAt, Date.now()) : null;
         const isLive = shown ? shown.live === true : !!m.isLive;
-        const showSets = isDone || isLive || (shown && (shown.kind === 'last' || shown.kind === 'in-play'));
+        const showSets = isDone || isLive || (shown && (shown.kind === 'last' || shown.kind === 'in-play'))
+            || (Array.isArray(m.setScores) && m.setScores.length > 0);
         const isDelayed = !isLive && !isDone && isDelayedStatus(m.status);
         const isInf  = slot.type === 'inferred';
         const isChamp = isDone && slot.match.roundId === 12; // champion

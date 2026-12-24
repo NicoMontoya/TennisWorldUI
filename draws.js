@@ -552,7 +552,7 @@ document.addEventListener('DOMContentLoaded', () => {
             score.className = 'draw-badge draw-badge-live';
             const setStr = m.setScores && m.setScores.length && typeof formatSetScores === 'function' ? formatSetScores(m.setScores) : '';
             score.textContent = setStr || 'Live';
-        } else if (isDone && m.setScores && m.setScores.length) {
+        } else if (m.setScores && m.setScores.length) {
             score.className = 'draw-score-str';
             score.textContent = typeof formatSetScores === 'function' ? formatSetScores(m.setScores) : '';
         } else if (isDone) {
@@ -855,7 +855,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (isLive) {
             const setStr = m.setScores?.length ? formatSetScores(m.setScores) + ' ' : '';
             center = `<span class="draw-badge draw-badge-live">● ${setStr || 'Live'}</span>`;
-        } else if (isDone && m.setScores?.length) {
+        } else if (m.setScores?.length) {
             center = `<span class="draw-score-str">${m.setScores.join(' ')}</span>`;
         } else if (isDone) {
             center = `<span class="draw-score-str">—</span>`;
