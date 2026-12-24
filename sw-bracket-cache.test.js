@@ -312,6 +312,38 @@ describe('service worker bracket bypass', () => {
         expect(sw.matches).toEqual([ORIGIN + '/api/hub?tour=ATP']);
     });
 
+    it('returns the server 404 for /p/itf/1 even when a shell copy is cached', async () => {
+        const sw = loadServiceWorker();
+        const notFound = '<!doctype html><html><body><p>This page is not available.</p><p><a href="/today">Today</a></p></body></html>';
+        sw.seed(ORIGIN + '/p/itf/1', new Response('<html>cached shell</html>', {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        }));
+        sw.setNetwork(async () => new Response(notFound, {
+            status: 404,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        }));
+        const res = await sw.handleFetch('/p/itf/1', { mode: 'navigate' });
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe(notFound);
+        expect(sw.puts).toEqual([]);
+    });
+
+    it('uses the saved player page only when the network request itself fails', async () => {
+        const sw = loadServiceWorker();
+        const cached = '<html>saved player</html>';
+        sw.seed(ORIGIN + '/p/atp/47275', new Response(cached, {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        }));
+        sw.setNetwork(async () => {
+            throw new Error('network failed');
+        });
+        const res = await sw.handleFetch('/p/atp/47275', { mode: 'navigate' });
+        expect(res.status).toBe(200);
+        expect(await res.text()).toBe(cached);
+    });
+
     it('activate deletes old API caches and keeps tw-v58 shell and api', async () => {
         expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
         const sw = loadServiceWorker();
