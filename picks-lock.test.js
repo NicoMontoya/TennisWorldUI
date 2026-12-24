@@ -572,7 +572,7 @@ describe('save errors choose copy by code', () => {
         });
         expect(paused.state.open[0].locked).toBe(false);
         expect(paused.state.open[0].pick).toBe('alcaraz');
-        expect(paused.state.errors['atp-1']).toBe('Picks are paused while we update the schedule.');
+        expect(paused.state.errors['atp-1']).toBe('This match is paused while we update the schedule.');
         expect(paused.state.errors['atp-1']).not.toBe(PICKS_COPY.saveError);
         expect(paused.state.errors['atp-1']).not.toContain(serverError);
 
@@ -588,7 +588,7 @@ describe('save errors choose copy by code', () => {
         expect(held.state.errors['atp-1']).not.toContain(serverError);
 
         const pausedView = render(paused.state, 'open');
-        expect(pausedView.host.textContent).toContain('Picks are paused while we update the schedule.');
+        expect(pausedView.host.textContent).toContain('This match is paused while we update the schedule.');
         expect(pausedView.host.textContent).not.toContain('That match is locked.');
         const pausedButton = walk(pausedView.host).find((node) => (
             node.getAttribute && node.getAttribute('data-player-key') === 'sinner'
@@ -626,7 +626,7 @@ describe('save errors choose copy by code', () => {
         const cases = [
             { status: 409, code: 'locked', copy: 'That match is locked.' },
             { status: 409, code: 'other_tour', copy: "Couldn't save this pick." },
-            { status: 503, code: 'schedule_old', copy: 'Picks are paused while we update the schedule.' },
+            { status: 503, code: 'schedule_old', copy: 'This match is paused while we update the schedule.' },
             { status: 400, code: 'tour_required', copy: "Couldn't save this pick." },
         ];
         for (const item of cases) {
@@ -645,5 +645,23 @@ describe('save errors choose copy by code', () => {
                 expect(failed.state.open[0].pick).toBe('alcaraz');
             }
         }
+    });
+
+    it('keeps the normal save-failed text for a 503 with no schedule_old code', async () => {
+        const result = await savePick('atp-1', 'sinner', 'ATP', {
+            fetch: async () => jsonResponse({ ok: false, error: serverError }, 503),
+        });
+        expect(result.code).toBe('');
+        const failed = failSave(ready({ open: [atpMatch()] }), result);
+        expect(failed.state.open[0].locked).toBe(false);
+        expect(failed.state.open[0].pick).toBe('alcaraz');
+        expect(failed.state.errors['atp-1']).toBe(PICKS_COPY.saveError);
+        expect(failed.state.errors['atp-1']).not.toContain(serverError);
+        expect(failed.state.errors['atp-1']).not.toBe(PICKS_COPY.matchPaused);
+        const { host } = render(failed.state, 'open');
+        expect(host.textContent).toContain("Couldn't save your pick. Try again.");
+        expect(host.textContent).not.toContain('This match is paused while we update the schedule.');
+        const button = walk(host).find((node) => node.getAttribute && node.getAttribute('data-player-key') === 'sinner');
+        expect(button.disabled).toBe(false);
     });
 });

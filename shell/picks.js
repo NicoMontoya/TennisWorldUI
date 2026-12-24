@@ -18,6 +18,7 @@ export const PICKS_COPY = {
     saveHeld: "Couldn't save this pick.",
     boardPaused: "The leaderboard is paused. Picks on matches that finish during the pause won't count.",
     pausedAll: 'Picks are paused while we update the schedule.',
+    matchPaused: 'This match is paused while we update the schedule.',
     pausedAtp: 'ATP picks are paused while we update the schedule.',
     pausedWta: 'WTA picks are paused while we update the schedule.',
     someHidden: 'Some matches are missing while we update the schedule.',
@@ -225,7 +226,7 @@ export function saveFailureCopy(status, code) {
     const key = typeof code === 'string' ? code : '';
     if (isLockedSave(status, key)) return PICKS_COPY.lockedError;
     if (key === 'other_tour' || key === 'tour_required') return PICKS_COPY.saveHeld;
-    if (key === 'schedule_old' || status === 503) return PICKS_COPY.pausedAll;
+    if (key === 'schedule_old') return PICKS_COPY.matchPaused;
     return '';
 }
 
