@@ -8,7 +8,7 @@ import {
     readTier,
     roundLabel,
 } from './shell/derive.js';
-import { FIXTURES_PATH, LIVESCORE_PATHS, loadLiveFeed, normalizeFixtures } from './shell/liveFeed.js';
+import { FIXTURES_PATHS, LIVESCORE_PATHS, loadLiveFeed, normalizeFixtures } from './shell/liveFeed.js';
 import { parseLocation } from './shell/router.js';
 import { buildView, partitionSchedule } from './shell/viewModel.js';
 
@@ -29,6 +29,7 @@ function row(spec) {
         roundId: spec.roundId,
         season: 2026,
         eventType: spec.eventType || '',
+        tour: spec.tour || (/\bWTA\b/i.test(String(spec.eventType || '')) || /\bWTA\b/i.test(String(spec.tournamentName || '')) ? 'WTA' : 'ATP'),
         tier: spec.tier,
         player1Key: spec.p1 || 'p1',
         player1Name: spec.p1Name || 'Player One',
@@ -350,16 +351,18 @@ describe('live feed errors, as-of time, and text safety', () => {
         const calls = [];
         const fetchImpl = async (url) => {
             calls.push(String(url));
-            if (url === FIXTURES_PATH) {
+            if (url === FIXTURES_PATHS[0] || url === FIXTURES_PATHS[1]) {
+                const wta = url === FIXTURES_PATHS[1];
                 return {
                     ok: true,
                     headers: { get: () => '1970-01-01T00:00:00.000Z' },
                     json: async () => ({
                         ok: true,
-                        data: [row({
+                        data: wta ? [] : [row({
                             id: 'm-live',
                             tournamentKey: 't-live',
                             tournamentName: 'City Open',
+                            tour: 'ATP',
                             tier: 'tour',
                             date: '2026-11-15',
                             startsAtUtc: '2026-11-15T17:00:00.000Z',
@@ -383,7 +386,7 @@ describe('live feed errors, as-of time, and text safety', () => {
             throw new Error(`unexpected ${url}`);
         };
         const feed = await loadLiveFeed({ fetchImpl, now: NOW });
-        expect(calls).toEqual([FIXTURES_PATH, ...LIVESCORE_PATHS]);
+        expect(calls.sort()).toEqual([...FIXTURES_PATHS, ...LIVESCORE_PATHS].sort());
         expect(feed.shell.matches[0].isLive).toBe(true);
         expect(feed.shell.players.find((player) => player.id === 'p1').name).toBe('<b>Ada</b>');
         expect(feed.fetchedAt).toBe('2026-11-15T23:40:00.000Z');
@@ -399,7 +402,7 @@ describe('live feed errors, as-of time, and text safety', () => {
             },
             now: NOW,
         });
-        expect(failedCalls).toEqual([FIXTURES_PATH, ...LIVESCORE_PATHS]);
+        expect(failedCalls.sort()).toEqual([...FIXTURES_PATHS, ...LIVESCORE_PATHS].sort());
         expect(failed.shell.neverHadData).toBe(true);
         expect(failed.shell.error).toBe(SCHEDULE_UPDATING);
         expect(failed.shell.matches).toEqual([]);
@@ -535,6 +538,159 @@ describe('live feed errors, as-of time, and text safety', () => {
         expect(wtaTournament.tournament.name).toBe('WTA Shared Open');
         expect(wtaTournament.tournament.matches.map((item) => item.id)).toEqual(['m-wta-event']);
         expect(wtaTournament.tournament.matches[0].p1.name).toBe('WTA One');
+
+        const feedCalls = [];
+        const both = await loadLiveFeed({
+            now: NOW,
+            fetchImpl: async (url) => {
+                feedCalls.push(String(url));
+                const tour = String(url).includes('tour=WTA') ? 'WTA' : 'ATP';
+                if (String(url).startsWith('/api/fixtures?tour=')) {
+                    return {
+                        ok: true,
+                        headers: { get: () => '2026-11-15T23:40:00.000Z' },
+                        json: async () => ({
+                            ok: true,
+                            data: [row({
+                                id: tour === 'WTA' ? 'wta-36558' : 'atp-1',
+                                tournamentKey: tour === 'WTA' ? '900' : '800',
+                                tournamentName: 'City Open',
+                                tour,
+                                eventType: tour,
+                                tier: 'tour',
+                                date: '2026-11-15',
+                                startsAtUtc: '2026-11-15T18:00:00.000Z',
+                                round: 'Final',
+                                roundId: 12,
+                                p1: tour === 'WTA' ? '36558' : '11',
+                                p1Name: tour === 'WTA' ? 'WTA Player' : 'ATP Player',
+                                p2: tour === 'WTA' ? '22' : '12',
+                                p2Name: 'Opponent',
+                            })],
+                        }),
+                    };
+                }
+                return {
+                    ok: true,
+                    headers: { get: () => '2026-11-15T23:40:00.000Z' },
+                    json: async () => ({ ok: true, data: [] }),
+                };
+            },
+        });
+        expect(feedCalls.sort()).toEqual([...FIXTURES_PATHS, ...LIVESCORE_PATHS].sort());
+        expect(both.shell.players.some((player) => player.id === '36558' && player.tour === 'WTA')).toBe(true);
+        const wtaPage = buildView({
+            data: both.shell,
+            route: parseLocation('/p/wta/36558', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(wtaPage.player.name).toBe('WTA Player');
+        expect(wtaPage.player.missing).toBe(false);
+
+        const oneTour = await loadLiveFeed({
+            now: NOW,
+            fetchImpl: async (url) => {
+                if (String(url).includes('tour=WTA') && String(url).startsWith('/api/fixtures')) {
+                    return { ok: false, headers: { get: () => null }, json: async () => ({ ok: false }) };
+                }
+                if (String(url).startsWith('/api/fixtures?tour=ATP')) {
+                    return {
+                        ok: true,
+                        headers: { get: () => null },
+                        json: async () => ({
+                            ok: true,
+                            data: [row({
+                                id: 'atp-only',
+                                tournamentKey: '800',
+                                tournamentName: 'City Open',
+                                tour: 'ATP',
+                                tier: 'tour',
+                                date: '2026-11-15',
+                                startsAtUtc: '2026-11-15T18:00:00.000Z',
+                                round: 'Final',
+                                roundId: 12,
+                            })],
+                        }),
+                    };
+                }
+                return { ok: true, headers: { get: () => null }, json: async () => ({ ok: true, data: [] }) };
+            },
+        });
+        expect(oneTour.shell.matches.map((match) => match.id)).toEqual(['atp-only']);
+        expect(oneTour.shell.neverHadData).toBe(false);
+
+        const none = await loadLiveFeed({
+            now: NOW,
+            fetchImpl: async () => ({ ok: false, headers: { get: () => null }, json: async () => ({ ok: false }) }),
+        });
+        expect(none.shell.neverHadData).toBe(true);
+        expect(none.shell.matches).toEqual([]);
+
+        const sameName = normalizeFixtures([
+            row({
+                id: 'same-atp',
+                tournamentKey: '501',
+                tournamentName: 'City Open',
+                tour: 'ATP',
+                eventType: 'WTA Finals',
+                tier: 'tour',
+                date: '2026-11-15',
+                startsAtUtc: '2026-11-15T16:00:00.000Z',
+                round: 'Final',
+                roundId: 12,
+                p1: '36558',
+                p1Name: 'ATP Shared',
+            }),
+            row({
+                id: 'same-wta',
+                tournamentKey: '501',
+                tournamentName: 'City Open',
+                tour: 'WTA',
+                eventType: 'ATP Masters',
+                tier: 'tour',
+                date: '2026-11-15',
+                startsAtUtc: '2026-11-15T17:00:00.000Z',
+                round: 'Final',
+                roundId: 12,
+                p1: '36558',
+                p1Name: 'WTA Shared',
+            }),
+        ], [
+            { matchKey: 'same-wta', tour: 'WTA', isLive: true, setScores: ['3-2'] },
+            { matchKey: 'same-atp', tour: 'ATP', isLive: false, setScores: [] },
+        ]);
+        expect(sameName.tournaments).toHaveLength(2);
+        expect(sameName.matches.find((match) => match.id === 'same-wta').isLive).toBe(true);
+        expect(sameName.matches.find((match) => match.id === 'same-atp').isLive).toBe(false);
+        const atpShared = buildView({
+            data: { mode: 'live', now: NOW, fetchedAt: null, stale: false, error: null, neverHadData: false, callsNetwork: true, gates: [], ...sameName },
+            route: parseLocation('/p/atp/36558', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const wtaShared = buildView({
+            data: { mode: 'live', now: NOW, fetchedAt: null, stale: false, error: null, neverHadData: false, callsNetwork: true, gates: [], ...sameName },
+            route: parseLocation('/p/wta/36558', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(atpShared.player.name).toBe('ATP Shared');
+        expect(wtaShared.player.name).toBe('WTA Shared');
+        const scheduleBoth = buildView({
+            data: { mode: 'live', now: NOW, fetchedAt: null, stale: false, error: null, neverHadData: false, callsNetwork: true, gates: [], ...sameName },
+            route: parseLocation('/schedule', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(scheduleBoth.schedule.cards.map((card) => `${card.tour}:${card.name}`)).toEqual(['ATP:City Open', 'WTA:City Open']);
+        expect(read('./shell/liveFeed.js')).not.toMatch(/\/api\/fixtures'/);
+        expect(read('./shell/liveFeed.js')).toMatch(/\/api\/fixtures\?tour=ATP/);
+        expect(read('./shell/liveFeed.js')).toMatch(/\/api\/fixtures\?tour=WTA/);
         expect(read('./shell/dataSource.js')).not.toMatch(/quota|paid feed/i);
         expect(read('./shell/sprint1.js')).not.toMatch(/No sample|quota|paid feed/i);
         expect(read('./shell/viewModel.js')).not.toMatch(/No sample|quota|paid feed/i);

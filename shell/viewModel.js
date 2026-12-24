@@ -235,8 +235,9 @@ function groupSort(a, b) {
 function groupsFromMatches(entries, route, now, timeZone, players) {
     const byT = new Map();
     entries.forEach(({ match, tournament }) => {
-        if (!byT.has(tournament.id)) byT.set(tournament.id, { tournament, matches: [] });
-        byT.get(tournament.id).matches.push(match);
+        const key = `${tournament.tour}:${tournament.id}`;
+        if (!byT.has(key)) byT.set(key, { tournament, matches: [] });
+        byT.get(key).matches.push(match);
     });
     return [...byT.values()].map(({ tournament, matches }) => ({
         id: tournament.id,
@@ -269,13 +270,15 @@ function compareDateKey(a, b) {
 }
 
 function daysFromCards(cards, data, route, now, timeZone, players) {
-    const allowed = new Set((cards || []).map((card) => card.id));
-    const tournaments = new Map((data.tournaments || []).map((item) => [item.id, item]));
+    const allowed = new Set((cards || []).map((card) => `${card.tour}:${card.id}`));
+    const tournaments = new Map((data.tournaments || []).map((item) => [`${item.tour}:${item.id}`, item]));
     const byDate = new Map();
     (data.matches || []).forEach((match) => {
-        if (!allowed.has(match.tournamentId)) return;
-        const tournament = tournaments.get(match.tournamentId);
-        if (!tournament) return;
+        const matchTour = match.tour || '';
+        const tournament = matchTour
+            ? tournaments.get(`${matchTour}:${match.tournamentId}`)
+            : (data.tournaments || []).find((item) => item.id === match.tournamentId);
+        if (!tournament || !allowed.has(`${tournament.tour}:${tournament.id}`)) return;
         const key = matchCalendarDay(match, timeZone) || '';
         if (!byDate.has(key)) byDate.set(key, []);
         byDate.get(key).push({ match, tournament });
@@ -474,7 +477,7 @@ function scheduleModel(data, route, now, timeZone, players) {
     const tourneys = data.tournaments || [];
     const buckets = tourneys.map((tournament) => tournamentBucket(
         tournament,
-        (data.matches || []).filter((match) => match.tournamentId === tournament.id),
+        (data.matches || []).filter((match) => match.tournamentId === tournament.id && (!match.tour || match.tour === tournament.tour)),
         now,
         timeZone,
     ));
@@ -482,7 +485,7 @@ function scheduleModel(data, route, now, timeZone, players) {
     const months = [...new Set(tourneys.map((tournament) => String(tournament.startDate).slice(0, 7)).filter((key) => key.length === 7))].sort();
     const cards = tourneys.map((tournament) => cardModel(
         tournament,
-        (data.matches || []).filter((match) => match.tournamentId === tournament.id),
+        (data.matches || []).filter((match) => match.tournamentId === tournament.id && (!match.tour || match.tour === tournament.tour)),
         route,
         now,
         timeZone,
@@ -517,11 +520,11 @@ function scheduleModel(data, route, now, timeZone, players) {
 
 function todayModel(data, route, now, timeZone, viewer, players) {
     const tourMatches = (data.matches || []).filter((match) => {
-        const tournament = (data.tournaments || []).find((item) => item.id === match.tournamentId);
+        const tournament = tournamentOnTour(data, match.tournamentId, match.tour || route.tour);
         return tournament && tournament.tour === route.tour;
     });
     const rows = tourMatches.map((match) => {
-        const tournament = data.tournaments.find((item) => item.id === match.tournamentId);
+        const tournament = tournamentOnTour(data, match.tournamentId, match.tour || route.tour);
         return { match, row: matchRow(match, tournament, players, route, now, timeZone) };
     }).sort((a, b) => compareMatchOrder(a.match, b.match, timeZone));
     const live = rows.filter((item) => item.row.phase === 'live').map((item) => item.row);
@@ -534,7 +537,7 @@ function todayModel(data, route, now, timeZone, viewer, players) {
         if (resolveMatchStatus(match) === 'Live') return true;
         return matchCalendarDay(match, timeZone) === today;
     }).map((match) => {
-        const tournament = data.tournaments.find((item) => item.id === match.tournamentId);
+        const tournament = tournamentOnTour(data, match.tournamentId, match.tour || route.tour);
         return tournament ? { match, tournament } : null;
     }).filter(Boolean);
     const split = splitTierGroups(groupsFromMatches(visible, route, now, timeZone, players));
