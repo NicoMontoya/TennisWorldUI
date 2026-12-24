@@ -305,7 +305,7 @@ describe('reduced motion and text rendering', () => {
         expect(view).not.toMatch(/\.innerHTML|insertAdjacentHTML/);
         expect(page.match(/<script/g)).toHaveLength(6);
         expect(page).not.toMatch(/auth\.js/);
-        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
+        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v59'/);
 
         const doc = createDoc();
         const host = doc.createElement('div');
