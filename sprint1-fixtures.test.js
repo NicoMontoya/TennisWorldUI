@@ -472,6 +472,69 @@ describe('live feed errors, as-of time, and text safety', () => {
         });
         expect(atpView.player.name).toBe('ATP Shared');
         expect(wtaView.player.name).toBe('WTA Shared');
+
+        const sharedTournaments = normalizeFixtures([
+            row({
+                id: 'm-atp-event',
+                tournamentKey: '17465',
+                tournamentName: 'ATP Shared Open',
+                eventType: 'ATP',
+                tier: 'tour',
+                date: '2026-11-15',
+                startsAtUtc: '2026-11-15T16:00:00.000Z',
+                round: 'Final',
+                roundId: 12,
+                p1: '11',
+                p1Name: 'ATP One',
+                p2: '12',
+                p2Name: 'ATP Two',
+            }),
+            row({
+                id: 'm-wta-event',
+                tournamentKey: '17465',
+                tournamentName: 'WTA Shared Open',
+                eventType: 'WTA',
+                tier: 'tour',
+                date: '2026-11-15',
+                startsAtUtc: '2026-11-15T17:00:00.000Z',
+                round: 'Final',
+                roundId: 12,
+                p1: '21',
+                p1Name: 'WTA One',
+                p2: '22',
+                p2Name: 'WTA Two',
+            }),
+        ], []);
+        expect(sharedTournaments.tournaments.map((item) => `${item.tour}:${item.id}:${item.name}`).sort()).toEqual([
+            'ATP:17465:ATP Shared Open',
+            'WTA:17465:WTA Shared Open',
+        ]);
+        const atpTournament = buildView({
+            data: {
+                mode: 'live', now: NOW, fetchedAt: null, stale: false, error: null, neverHadData: false, callsNetwork: true, gates: [],
+                ...sharedTournaments,
+            },
+            route: parseLocation('/t/atp/17465', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const wtaTournament = buildView({
+            data: {
+                mode: 'live', now: NOW, fetchedAt: null, stale: false, error: null, neverHadData: false, callsNetwork: true, gates: [],
+                ...sharedTournaments,
+            },
+            route: parseLocation('/t/wta/17465', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(atpTournament.tournament.name).toBe('ATP Shared Open');
+        expect(atpTournament.tournament.matches.map((item) => item.id)).toEqual(['m-atp-event']);
+        expect(atpTournament.tournament.matches[0].p1.name).toBe('ATP One');
+        expect(wtaTournament.tournament.name).toBe('WTA Shared Open');
+        expect(wtaTournament.tournament.matches.map((item) => item.id)).toEqual(['m-wta-event']);
+        expect(wtaTournament.tournament.matches[0].p1.name).toBe('WTA One');
         expect(read('./shell/dataSource.js')).not.toMatch(/quota|paid feed/i);
         expect(read('./shell/sprint1.js')).not.toMatch(/No sample|quota|paid feed/i);
         expect(read('./shell/viewModel.js')).not.toMatch(/No sample|quota|paid feed/i);

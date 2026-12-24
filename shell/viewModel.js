@@ -646,7 +646,7 @@ function tournamentModel(data, route, players, now, timeZone) {
     const tournament = (data.tournaments || []).find((item) => item.id === route.entityId && item.tour === route.tour);
     if (!tournament) return { missing: true };
     const matches = (data.matches || [])
-        .filter((match) => match.tournamentId === tournament.id)
+        .filter((match) => match.tournamentId === tournament.id && (!match.tour || match.tour === tournament.tour))
         .sort((a, b) => compareStatusOrder(a, b));
     const rows = matches.map((match) => matchRow(match, tournament, players, route, now, timeZone));
     const rounds = [...new Set(rows.map((row) => row.roundId))];
