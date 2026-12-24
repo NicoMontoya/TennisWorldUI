@@ -16,6 +16,7 @@ export const PICKS_COPY = {
     lockedError: 'That match is locked.',
     saveError: "Couldn't save your pick. Try again.",
     saveHeld: "Couldn't save this pick.",
+    signInSave: 'Sign in to save your pick.',
     boardPaused: "The leaderboard is paused. Picks on matches that finish during the pause won't count.",
     pausedAll: 'Picks are paused while we update the schedule.',
     matchPaused: 'This match is paused while we update the schedule.',
@@ -531,8 +532,9 @@ export function reducePicks(state, action) {
         if (action.generation != null && action.generation !== match.generation) {
             return { state: base, request: null };
         }
-        const auth = action.status === 401 ? 'signed-out' : action.status === 403 ? 'guest' : '';
-        if (action.status === 429) errors[match.matchKey] = rateLimitMessage(action.retryAfter);
+        const auth = action.status === 403 ? 'guest' : '';
+        if (action.status === 401) errors[match.matchKey] = PICKS_COPY.signInSave;
+        else if (action.status === 429) errors[match.matchKey] = rateLimitMessage(action.retryAfter);
         else if (!auth) errors[match.matchKey] = saveFailureCopy(action.status, action.code) || PICKS_COPY.saveError;
         else delete errors[match.matchKey];
         return {

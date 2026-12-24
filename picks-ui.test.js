@@ -304,8 +304,10 @@ describe('optimistic pick, revert, and 409', () => {
         expect(limited.state.errors.m1).toBe('Too many changes. Try again in 12s.');
 
         const signedOut = reducePicks(tapped.state, actionFromSave(tapped.request, { ok: false, status: 401 }));
-        expect(signedOut.state.auth).toBe('signed-out');
+        expect(signedOut.state.auth).toBe('');
         expect(signedOut.state.open[0].pick).toBeNull();
+        expect(signedOut.state.open[0].locked).toBe(false);
+        expect(signedOut.state.errors.m1).toBe('Sign in to save your pick.');
         const guest = reducePicks(tapped.state, actionFromSave(tapped.request, { ok: false, status: 403 }));
         expect(guest.state.auth).toBe('guest');
     });

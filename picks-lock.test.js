@@ -736,6 +736,35 @@ describe('save errors choose copy by code', () => {
         }
     });
 
+    it('shows Sign in to save your pick only when the save request returns 401', async () => {
+        const saved = await savePick('atp-1', 'sinner', 'ATP', {
+            fetch: async () => jsonResponse({ ok: false, error: 'Sign in' }, 401),
+        });
+        expect(saved.status).toBe(401);
+        const failed = failSave(ready({ open: [atpMatch()] }), saved);
+        expect(failed.state.auth).toBe('');
+        expect(failed.state.open[0].locked).toBe(false);
+        expect(failed.state.open[0].pick).toBe('alcaraz');
+        expect(failed.state.errors['atp-1']).toBe('Sign in to save your pick.');
+        const { host } = render(failed.state, 'open');
+        expect(host.textContent).toContain('Sign in to save your pick.');
+        expect(host.textContent).not.toContain("You're signed out");
+        const button = walk(host).find((node) => node.getAttribute && node.getAttribute('data-player-key') === 'sinner');
+        expect(button.disabled).toBe(false);
+
+        const loaded = await loadMemberPicks({
+            fetch: async (url) => new Response(JSON.stringify({ ok: false, error: 'Sign in' }), {
+                status: url === '/api/picks/open' ? 401 : 200,
+            }),
+        });
+        expect(loaded.auth).toBe('signed-out');
+        expect(loaded.state).toBeNull();
+        const closed = mount();
+        renderPicks(closed, { status: 'signed-out' });
+        expect(closed.textContent).not.toContain('Sign in to save your pick.');
+        expect(closed.textContent).not.toContain("You're signed out");
+    });
+
     it('keeps the normal save-failed text for a 503 with no schedule_old code', async () => {
         const result = await savePick('atp-1', 'sinner', 'ATP', {
             fetch: async () => jsonResponse({ ok: false, error: serverError }, 503),
