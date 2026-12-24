@@ -409,6 +409,7 @@ export function presentPicks(state, options = {}) {
         loading,
         loadError: phase === 'error' ? (source.loadError || '') : '',
         groups,
+        countingPauseNotice: ready && countingPaused && groups.length ? PICKS_COPY.boardPaused : '',
         openNotice: ready ? openNotice : '',
         someHiddenNotice: ready && someHidden ? PICKS_COPY.someHidden : '',
         emptyOpen: ready && !groups.length && !openNotice && !someHidden ? PICKS_COPY.emptyOpen : '',

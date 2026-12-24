@@ -163,6 +163,7 @@ describe('old API payloads keep today\'s picks screens', () => {
         expect(open.host.textContent).not.toContain(PICKS_COPY.pausedWta);
         expect(open.host.textContent).not.toContain(PICKS_COPY.emptyOpen);
         expect(open.host.textContent).not.toContain(PICKS_COPY.someHidden);
+        expect(open.host.textContent).not.toContain(PICKS_COPY.boardPaused);
 
         const mine = render(loaded.state, 'mine');
         expect(mine.host.textContent).toContain('Correct');
@@ -510,6 +511,94 @@ describe('new API pause, counts, and save codes', () => {
         expect(loaded.state.someHidden).toBe(false);
         const { host } = render(loaded.state, 'open');
         expect(host.textContent).not.toContain('Some matches are missing while we update the schedule.');
+    });
+
+    it('shows the counting pause line on the open list above a tour notice', async () => {
+        const loaded = await loadMemberPicks({
+            fetch: async (url) => {
+                if (url === '/api/picks/open') {
+                    return jsonResponse({
+                        ok: true,
+                        data: { matches: PICKS_API_FIXTURES.open.matches, pausedTours: ['WTA'] },
+                    });
+                }
+                if (url === '/api/picks/mine') {
+                    return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.mine });
+                }
+                return jsonResponse({
+                    ok: true,
+                    data: PICKS_API_FIXTURES.leaderboard,
+                    countingPaused: true,
+                });
+            },
+        });
+        const { view, host } = render(loaded.state, 'open');
+        expect(view.countingPauseNotice).toBe(PICKS_COPY.boardPaused);
+        expect(host.textContent).toContain(PICKS_COPY.boardPaused);
+        expect(host.textContent).toContain('WTA picks are paused while we update the schedule.');
+        const notices = walk(host).filter((node) => node.getAttribute && node.getAttribute('role') === 'status');
+        expect(notices.map((node) => node.textContent)).toEqual([
+            PICKS_COPY.boardPaused,
+            'WTA picks are paused while we update the schedule.',
+        ]);
+        const pauseIndex = host.children.findIndex((node) => node === notices[0]);
+        const tourIndex = host.children.findIndex((node) => node === notices[1]);
+        expect(tourIndex).toBeGreaterThan(pauseIndex);
+    });
+
+    it('leaves the counting pause line off the open list when nothing can be picked or the flag is missing', async () => {
+        const empty = render({
+            phase: 'ready',
+            open: [],
+            mine: [],
+            board: [],
+            errors: {},
+            countingPaused: true,
+        }, 'open');
+        expect(empty.host.textContent).not.toContain(PICKS_COPY.boardPaused);
+        expect(empty.host.textContent).toContain(PICKS_COPY.emptyOpen);
+
+        const both = render(ready({
+            open: [],
+            pausedTours: ['ATP', 'WTA'],
+            countingPaused: true,
+        }), 'open');
+        expect(both.host.textContent).toContain(PICKS_COPY.pausedAll);
+        expect(both.host.textContent).not.toContain(PICKS_COPY.boardPaused);
+
+        const missing = await loadMemberPicks({
+            fetch: async (url) => {
+                if (url === '/api/picks/open') {
+                    return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.open });
+                }
+                if (url === '/api/picks/mine') {
+                    return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.mine });
+                }
+                return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.leaderboard });
+            },
+        });
+        expect(missing.state.countingPaused).toBe(false);
+        const open = render(missing.state, 'open');
+        expect(open.host.textContent).not.toContain(PICKS_COPY.boardPaused);
+
+        const resumed = await loadMemberPicks({
+            fetch: async (url) => {
+                if (url === '/api/picks/open') {
+                    return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.open });
+                }
+                if (url === '/api/picks/mine') {
+                    return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.mine });
+                }
+                return jsonResponse({
+                    ok: true,
+                    data: PICKS_API_FIXTURES.leaderboard,
+                    countingPaused: false,
+                });
+            },
+        });
+        expect(resumed.state.countingPaused).toBe(false);
+        expect(render(resumed.state, 'open').host.textContent).not.toContain(PICKS_COPY.boardPaused);
+        expect(render(resumed.state, 'leaders').host.textContent).not.toContain(PICKS_COPY.boardPaused);
     });
 
     it('reads locksAtUtc for the card clock and ignores the start time', () => {

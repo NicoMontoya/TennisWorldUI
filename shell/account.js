@@ -275,6 +275,11 @@ function renderOpen(host, model) {
         host.appendChild(el('p', 's1-error', model.loadError));
         return;
     }
+    if (model.countingPauseNotice) {
+        const pause = el('p', 's1-note', model.countingPauseNotice);
+        pause.setAttribute('role', 'status');
+        host.appendChild(pause);
+    }
     if (model.openNotice) {
         const notice = el('p', 's1-note', model.openNotice);
         notice.setAttribute('role', 'status');
