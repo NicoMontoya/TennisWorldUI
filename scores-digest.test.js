@@ -33,6 +33,7 @@ function loadScoresHelpers() {
         'matchKeyOf', 'isFinishedStatus', 'isDelayedStatus', 'matchPhase', 'phaseLabel',
         'isLiveOrInProgressMatch', 'hubHasLiveOrInProgress', 'shouldRestartLiveFromHub',
         'readLivescoreFetchedAt', 'isLivescoreStale', 'shouldShowStaleLive', 'formatAsOfLabel',
+        'scoreAgeApi', 'matchDisplay',
         'pairRoundKey', 'dedupePairRoundMatches',
         'matchTimeMs', 'mergeHubMatches', 'sortFlatMatches',
         'liveByKeyFrom', 'withLiveMeta', 'mergeLiveOverlay', 'overlayMatchesForHub',
@@ -42,12 +43,12 @@ function loadScoresHelpers() {
         extractConst(scoresSrc, 'EVENT_TYPES'),
         extractConst(scoresSrc, 'CATEGORY_TABS'),
         extractConst(scoresSrc, 'STALE_LIVE_MS'),
-        extractConst(scoresSrc, 'STALE_LIVE_BANNER'),
         extractConst(scoresSrc, 'AS_OF_LABEL_MS'),
+        'let livescoreFetchedAt = null;',
         'function parseTour(value) { const t = String(value == null ? "" : value).trim().toUpperCase(); return t === "ATP" || t === "WTA" ? t : null; }',
     ].join('\n');
     const body = names.map(n => extractFn(scoresSrc, n)).join('\n');
-    return new Function(prelude + '\n' + body + '; return { EVENT_TYPES, CATEGORY_TABS, parseEventType, parseDigestFilter, eventTypeOf, countByEventType, hasAnyEventType, preferredCategory, matchesForCategory, tournamentLabel, venueLabel, parseSetPair, matchKeyOf, isFinishedStatus, isDelayedStatus, matchPhase, phaseLabel, isLiveOrInProgressMatch, hubHasLiveOrInProgress, shouldRestartLiveFromHub, readLivescoreFetchedAt, isLivescoreStale, shouldShowStaleLive, formatAsOfLabel, STALE_LIVE_MS, STALE_LIVE_BANNER, AS_OF_LABEL_MS, pairRoundKey, dedupePairRoundMatches, matchTimeMs, mergeHubMatches, sortFlatMatches, liveByKeyFrom, withLiveMeta, mergeLiveOverlay, overlayMatchesForHub, formatMatchClock, statusText };')();
+    return new Function(prelude + '\n' + body + '; return { EVENT_TYPES, CATEGORY_TABS, parseEventType, parseDigestFilter, eventTypeOf, countByEventType, hasAnyEventType, preferredCategory, matchesForCategory, tournamentLabel, venueLabel, parseSetPair, matchKeyOf, isFinishedStatus, isDelayedStatus, matchPhase, phaseLabel, isLiveOrInProgressMatch, hubHasLiveOrInProgress, shouldRestartLiveFromHub, readLivescoreFetchedAt, isLivescoreStale, shouldShowStaleLive, formatAsOfLabel, STALE_LIVE_MS, AS_OF_LABEL_MS, pairRoundKey, dedupePairRoundMatches, matchTimeMs, mergeHubMatches, sortFlatMatches, liveByKeyFrom, withLiveMeta, mergeLiveOverlay, overlayMatchesForHub, formatMatchClock, statusText };')();
 }
 
 function extractConst(src, name) {
@@ -98,12 +99,12 @@ describe('TW Security acceptance checklist', () => {
         expect(scoresHtml).toContain('data-cf-beacon=\'{"token": "942ca2c26fd44a78b8f81b74b22f5f41"}\'');
     });
 
-    it('4. PUBLIC_GET hub/livescore/calendar unchanged; SW is tw-v58', () => {
+    it('4. PUBLIC_GET hub/livescore/calendar unchanged; SW is tw-v59', () => {
         const sharedSrc = readFileSync(new URL('./shared.js', import.meta.url), 'utf8');
         expect(sharedSrc).toMatch(/const PUBLIC_GET_PATHS = \['\/api\/hub', '\/api\/livescore', '\/api\/calendar'\]/);
         expect(scoresSrc).toMatch(/apiFetch\(`\/api\/hub\?tour=\$\{encodeURIComponent\(tour\)\}`,\s*\{\s*auth:\s*false\s*\}\)/);
         expect(liveSrc).toMatch(/apiFetch\(`\/api\/livescore\?tour=\$\{encodeURIComponent\(t\)\}`,\s*\{\s*auth:\s*false,\s*includeResponse:\s*true,?\s*\}\)/);
-        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
+        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v59'/);
         expect(swSrc).not.toMatch(/tw-v43/);
         expect(swSrc).not.toMatch(/peakOverlap/);
     });
@@ -202,8 +203,8 @@ describe('Scores is a flat list only', () => {
         expect(scoresHtml).not.toMatch(/class="section-subtitle"/);
         expect(scoresHtml).not.toMatch(/class="hub-eyebrow"/);
         expect(scoresHtml).toMatch(/id="hubTournamentName"/);
-        expect(scoresSrc).toMatch(/scores-stale-banner/);
-        expect(scoresSrc).toMatch(/id = 'scoresStaleBanner'/);
+        expect(scoresSrc).toMatch(/scores-updated-note/);
+        expect(scoresSrc).toMatch(/id = 'scoresUpdatedNote'/);
         expect(scoresHtml).toMatch(/id="tourToggle"/);
         expect(scoresHtml).toMatch(/id="categoryTabs"/);
         expect(scoresHtml).toMatch(/data-filter="live"/);
@@ -382,7 +383,7 @@ describe('finished status + pair-round dedupe', () => {
         expect(isFinishedStatus('Delayed')).toBe(false);
         expect(matchPhase({ status: 'Walkover' })).toBe('finished');
         expect(matchPhase({ status: 'Not Started' })).toBe('upcoming');
-        expect(matchPhase({ isLive: true, status: 'Finished' })).toBe('live');
+        expect(matchPhase({ isLive: true, status: 'Finished' })).toBe('finished');
     });
 
     it('drops a Not Started duplicate when Finished exists for the same pair+round', () => {
@@ -429,7 +430,7 @@ describe('Delayed status is not Upcoming', () => {
         expect(matchPhase({ status: 'postponed' })).toBe('delayed');
         expect(matchPhase({ status: 'SUSPENDED' })).toBe('delayed');
         expect(matchPhase({ status: 'Not Started' })).toBe('upcoming');
-        expect(matchPhase({ isLive: true, status: 'Delayed' })).toBe('live');
+        expect(matchPhase({ isLive: true, status: 'Delayed' })).toBe('delayed');
         expect(matchPhase({ status: 'Finished' })).toBe('finished');
     });
 
@@ -591,16 +592,14 @@ describe('hub reload does not restart an idle livescore poll', () => {
         expect(scoresSrc).not.toMatch(/\.innerHTML\s*=/);
     });
 
-    it('keeps Updated Ns ago on the last successful livescore fetch', () => {
-        const statusListener = scoresSrc.slice(scoresSrc.indexOf("addEventListener('tw:live-status'"));
-        expect(statusListener).toMatch(/if \(detail && detail\.updatedAt\) stampDigestUpdated\(detail\.updatedAt\)/);
-        expect(extractFn(scoresSrc, 'paintDigestUpdated')).toMatch(/Updated \$\{secs\}s ago/);
+    it('reads the livescore header and does not count from the page refresh', () => {
+        expect(scoresSrc).not.toMatch(/Updated \$\{secs\}s ago/);
         expect(extractFn(scoresSrc, 'paintDigestUpdated')).toMatch(/node\.textContent/);
         const poll = extractFn(liveSrc, 'poll');
         expect(poll).toMatch(/if \(serialized !== lastMatches\) \{\s*lastMatches = serialized;\s*publish\(list, updatedAt, fetchedAt\);/);
         expect(poll).toMatch(/publishStatus\(hasLive \|\| overlayLive \? 'connected' : 'idle', updatedAt, fetchedAt, list\.length\)/);
         expect(poll).toMatch(/response\.headers\.get\('X-Fetched-At'\)/);
-        expect(poll).toMatch(/readLivescoreFetchedAt\(headerValue\)/);
+        expect(poll).toMatch(/readUpdateTime\(headerValue, data\)/);
         expect(poll).not.toMatch(/data\.fetchedAt|payload\.fetchedAt/);
         expect(poll).toMatch(/publishStatus\('disconnected'\)/);
         expect(poll).not.toMatch(/fetchedAt = new Date\(/);
@@ -610,7 +609,6 @@ describe('hub reload does not restart an idle livescore poll', () => {
 describe('stale live scores', () => {
     const {
         STALE_LIVE_MS,
-        STALE_LIVE_BANNER,
         AS_OF_LABEL_MS,
         isLivescoreStale,
         shouldShowStaleLive,
@@ -624,11 +622,11 @@ describe('stale live scores', () => {
         return new Date(now - ms).toISOString();
     }
 
-    it('treats an X-Fetched-At header 4:59 old as fresh, 5:01 as stale, and missing or garbage as not stale', () => {
-        expect(STALE_LIVE_MS).toBe(5 * 60 * 1000);
-        const fresh = readLivescoreFetchedAt(headerAge((4 * 60 + 59) * 1000));
-        const exact = readLivescoreFetchedAt(headerAge(5 * 60 * 1000));
-        const stale = readLivescoreFetchedAt(headerAge((5 * 60 + 1) * 1000));
+    it('treats an update 10 minutes old as fresh and a missing time as old', () => {
+        expect(STALE_LIVE_MS).toBe(10 * 60 * 1000);
+        const fresh = readLivescoreFetchedAt(headerAge((9 * 60) * 1000));
+        const exact = readLivescoreFetchedAt(headerAge(10 * 60 * 1000));
+        const stale = readLivescoreFetchedAt(headerAge((10 * 60 + 1) * 1000));
         const ahead = readLivescoreFetchedAt(new Date(now + (5 * 60 + 1) * 1000).toISOString());
         expect(isLivescoreStale(fresh, now)).toBe(false);
         expect(isLivescoreStale(exact, now)).toBe(false);
@@ -639,8 +637,8 @@ describe('stale live scores', () => {
         expect(readLivescoreFetchedAt('')).toBe(null);
         expect(readLivescoreFetchedAt('   ')).toBe(null);
         expect(readLivescoreFetchedAt('not-a-time')).toBe(null);
-        expect(isLivescoreStale(null, now)).toBe(false);
-        expect(isLivescoreStale(readLivescoreFetchedAt('not-a-time'), now)).toBe(false);
+        expect(isLivescoreStale(null, now)).toBe(true);
+        expect(isLivescoreStale(readLivescoreFetchedAt('not-a-time'), now)).toBe(true);
         const headers = new Headers({ 'X-Fetched-At': fresh });
         expect(readLivescoreFetchedAt(headers.get('X-Fetched-At'))).toBe(fresh);
         expect(scoresSrc).not.toMatch(/payload\.fetchedAt|data\.fetchedAt|readLivescoreMatches/);
@@ -663,7 +661,7 @@ describe('stale live scores', () => {
     }
 
     it('keeps the normal empty state and hides the banner when the livescore list is empty', () => {
-        const stale = headerAge((5 * 60 + 1) * 1000);
+        const stale = headerAge((11 * 60) * 1000);
         const placeholder = '1970-01-01T00:00:00.000Z';
         expect(shouldShowStaleLive(0, stale, now)).toBe(false);
         expect(shouldShowStaleLive(0, placeholder, now)).toBe(false);
@@ -672,9 +670,8 @@ describe('stale live scores', () => {
         expect(extractFn(scoresSrc, 'renderFlatList')).toMatch(/No live matches right now\./);
         expect(extractFn(scoresSrc, 'el')).toMatch(/node\.textContent = text/);
         const sync = extractFn(scoresSrc, 'syncStaleLiveView');
-        expect(sync).toMatch(/shouldShowStaleLive\(livescoreCount, livescoreFetchedAt\)/);
-        expect(sync).toMatch(/paintStaleBanner\(stale\)/);
-        expect(extractFn(scoresSrc, 'paintStaleBanner')).toMatch(/if \(!stale\) \{\s*if \(existing\) existing\.remove\(\);/);
+        expect(sync).toMatch(/paintStaleBanner\(\)/);
+        expect(extractFn(scoresSrc, 'paintStaleBanner')).toMatch(/if \(!flatMatches\.length\)/);
         expect(extractFn(scoresSrc, 'noteLivescoreFetchedAt')).toMatch(/matchCount/);
         expect(extractFn(liveSrc, 'publishStatus')).toMatch(/detail\.matchCount = matchCount/);
         expect(scoresSrc).not.toMatch(/quota|hard-stop|hard stop/i);
@@ -704,35 +701,29 @@ describe('stale live scores', () => {
         expect(shouldShowStaleLive(3, eightDays, nowMs)).toBe(true);
         expect(shouldShowStaleLive(1, placeholder, nowMs)).toBe(true);
         const paint = extractFn(scoresSrc, 'paintStatus');
-        expect(paint).toMatch(/const asOf = formatAsOfLabel\(livescoreFetchedAt\)/);
-        expect(paint).toMatch(/label\.textContent = asOf/);
-        expect(paint).toMatch(/label\.textContent = ''/);
-        expect(paint).toMatch(/badge\.hidden = true/);
-        expect(paint).toMatch(/smc-badge-stale/);
+        expect(paint).toMatch(/smc-badge-last/);
+        expect(paint).toMatch(/Last score|shown\.label/);
         expect(paint).not.toMatch(/innerHTML/);
     });
 
-    it('uses the single neutral banner line and textContent', () => {
-        expect(STALE_LIVE_BANNER).toBe('Live scores are temporarily unavailable. Results and draws are up to date.');
+    it('shows the scores-updated note with textContent', () => {
         const banner = extractFn(scoresSrc, 'paintStaleBanner');
-        expect(banner).toMatch(/banner\.textContent = STALE_LIVE_BANNER/);
+        expect(banner).toMatch(/pageNote/);
+        expect(banner).toMatch(/textContent/);
         expect(banner).not.toMatch(/innerHTML/);
-        expect(banner).not.toMatch(/quota|RapidAPI|hard-stop|hard stop/i);
+        expect(scoresSrc).not.toMatch(/Live scores are temporarily unavailable/);
         expect(scoresSrc).toMatch(/function syncStaleLiveView\(/);
         const vis = scoresSrc.slice(scoresSrc.lastIndexOf("document.addEventListener('visibilitychange'"));
         expect(vis).toMatch(/syncStaleLiveView\(\)/);
         const status = scoresSrc.slice(scoresSrc.indexOf("addEventListener('tw:live-status'"));
         expect(status).toMatch(/noteLivescoreFetchedAt\(detail\)/);
         expect(status).toMatch(/syncStaleLiveView\(\)/);
-        expect(extractFn(scoresSrc, 'paintStatus')).toMatch(/formatAsOfLabel\(livescoreFetchedAt\)/);
-        expect(extractFn(scoresSrc, 'paintStatus')).toMatch(/label\.textContent = asOf/);
-        expect(extractFn(scoresSrc, 'paintStatus')).toMatch(/smc-badge-stale/);
     });
 });
 
-describe('service worker tw-v58', () => {
+describe('service worker tw-v59', () => {
     it('bumps cache and still precaches scores.html without peakOverlap', () => {
-        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
+        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v59'/);
         expect(swSrc).not.toMatch(/tw-v43/);
         expect(swSrc).toMatch(/'\/scores\.html'/);
         expect(swSrc).not.toMatch(/peakOverlap/);

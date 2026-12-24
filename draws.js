@@ -540,12 +540,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const mid = document.createElement('div');
         mid.className = 'draw-cell-mid';
         const score = document.createElement('span');
-        if (isLive) {
+        const shown = drawMatchDisplay(m);
+        const liveNow = shown ? shown.live : isLive;
+        if (shown && shown.kind !== 'other') {
+            score.className = liveNow ? 'draw-badge draw-badge-live' : 'draw-badge draw-badge-last';
+            const bits = [shown.label];
+            if (shown.score) bits.push(shown.score);
+            if (shown.asOf) bits.push(shown.asOf);
+            score.textContent = bits.join(' · ');
+        } else if (isLive) {
             score.className = 'draw-badge draw-badge-live';
             const setStr = m.setScores && m.setScores.length && typeof formatSetScores === 'function' ? formatSetScores(m.setScores) : '';
-            const pts = m.currentGame && typeof formatGameScore === 'function' ? formatGameScore(m.currentGame) : '';
-            score.textContent = (setStr ? setStr + ' ' : '') + (pts || 'Live');
-        } else if (isDone && m.setScores && m.setScores.length) {
+            score.textContent = setStr || 'Live';
+        } else if (m.setScores && m.setScores.length) {
             score.className = 'draw-score-str';
             score.textContent = typeof formatSetScores === 'function' ? formatSetScores(m.setScores) : '';
         } else if (isDone) {
@@ -763,7 +770,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const rows = [];
         (rounds || []).forEach(r => (r.matches || []).forEach(m => {
             if (!TW.ProbBar.isEligible(m)) return;
-            const card = rootEl.querySelector(`.db-card[data-match-key="${m.matchKey}"]`);
+            const card = rootEl.querySelector(`.db-card[data-match-key="${escapeHtml(m.matchKey)}"]`);
             if (!card || card.querySelector('.db-prob-strip')) return;
             rows.push({ card, match: { ...m, tour: currentDrawTour } });
         }));
@@ -838,12 +845,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Score / status centre cell
         let center;
-        if (isLive) {
+        const shown = drawMatchDisplay(m);
+        if (shown && shown.kind !== 'other') {
+            const cls = shown.live ? 'draw-badge draw-badge-live' : 'draw-badge draw-badge-last';
+            const bits = [shown.label];
+            if (shown.score) bits.push(shown.score);
+            if (shown.asOf) bits.push(shown.asOf);
+            center = `<span class="${cls}">${escapeHtml(bits.join(' · '))}</span>`;
+        } else if (isLive) {
             const setStr = m.setScores?.length ? formatSetScores(m.setScores) + ' ' : '';
-            const pts    = m.currentGame ? formatGameScore(m.currentGame) : '';
-            center = `<span class="draw-badge draw-badge-live">● ${setStr}${pts || 'Live'}</span>`;
-        } else if (isDone && m.setScores?.length) {
-            center = `<span class="draw-score-str">${m.setScores.join(' ')}</span>`;
+            center = `<span class="draw-badge draw-badge-live">● ${escapeHtml(setStr || 'Live')}</span>`;
+        } else if (m.setScores?.length) {
+            center = `<span class="draw-score-str">${escapeHtml(m.setScores.join(' '))}</span>`;
         } else if (isDone) {
             center = `<span class="draw-score-str">—</span>`;
         } else if (isDelayed) {
@@ -853,15 +866,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function seedBadge(seed) {
-            return seed ? `<span class="draw-seed-pill">${seed}</span>` : '';
+            return seed ? `<span class="draw-seed-pill">${escapeHtml(seed)}</span>` : '';
         }
 
         function playerSpan(name, key, won, lost) {
             const cls = 'draw-pname' + (won ? ' draw-won' : lost ? ' draw-lost' : '');
+            const safeName = escapeHtml(name || '');
             const attrs = key
-                ? ` data-open-player data-player-key="${key}" data-name="${(name||'').replace(/"/g,'&quot;')}" data-tour="${currentDrawTour}" data-country=""`
+                ? ` data-open-player data-player-key="${escapeHtml(key)}" data-name="${safeName}" data-tour="${escapeHtml(currentDrawTour)}" data-country=""`
                 : '';
-            return `<span class="${cls}"${attrs}>${name || 'TBD'}</span>`;
+            return `<span class="${cls}"${attrs}>${name ? safeName : 'TBD'}</span>`;
         }
 
         const p1Lost = isDone && !p1Won;
@@ -881,9 +895,215 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ── Update draw sub-header ─────────────────────────────────────────────
+    let liveScoreUpdatedAt = null;
+    let drawAgeTimer = null;
+    let pendingLiveMatches = null;
+    let liveOverlayIds = [];
+
+    function scoreAgeApi() {
+        return (typeof TW !== 'undefined' && TW.ScoreAge) ? TW.ScoreAge : null;
+    }
+
+    function drawMatchDisplay(m) {
+        const age = scoreAgeApi();
+        if (!age) return null;
+        return age.displayFor(m, liveScoreUpdatedAt, Date.now());
+    }
+
+    function noteLiveScoreTime(value) {
+        const age = scoreAgeApi();
+        liveScoreUpdatedAt = age ? age.readUpdateTime(value, null) : (value || null);
+        if (typeof TW !== 'undefined') TW.drawScoreUpdatedAt = liveScoreUpdatedAt;
+    }
+
+    function matchHasWinner(m) {
+        if (!m) return false;
+        if (m.winner === 'player1' || m.winner === 'player2') return true;
+        if (m.winnerId != null && String(m.winnerId) !== '') return true;
+        return isFinishedStatus(m.status);
+    }
+
+    function playerKey(value) {
+        return value == null || value === '' ? '' : String(value);
+    }
+
+    function playersAlign(drawMatch, liveMatch) {
+        const d1 = playerKey(drawMatch.player1Key);
+        const d2 = playerKey(drawMatch.player2Key);
+        const l1 = playerKey(liveMatch.player1Key);
+        const l2 = playerKey(liveMatch.player2Key);
+        if (!d1 || !d2 || !l1 || !l2) return '';
+        if (d1 === l1 && d2 === l2) return 'same';
+        if (d1 === l2 && d2 === l1) return 'flip';
+        return '';
+    }
+
+    function sameRound(drawMatch, roundName, liveMatch) {
+        const liveRound = liveMatch.round || liveMatch.roundName || '';
+        const drawRound = roundName || drawMatch.round || '';
+        if (liveMatch.roundId != null && drawMatch.roundId != null
+            && String(liveMatch.roundId) === String(drawMatch.roundId)) return true;
+        if (!liveRound || !drawRound) return false;
+        return cleanRound(liveRound) === cleanRound(drawRound);
+    }
+
+    function sameTournament(liveMatch) {
+        const key = liveMatch.tournamentKey || liveMatch.tournamentId || liveMatch.tournament_key;
+        if (key == null || key === '') return true;
+        return String(key) === String(currentDrawKey);
+    }
+
+    function findDrawSlot(liveMatch) {
+        if (!liveMatch) return null;
+        const wantKey = liveMatch.matchKey != null && liveMatch.matchKey !== '' ? String(liveMatch.matchKey) : '';
+        if (wantKey) {
+            for (let r = 0; r < currentDrawRounds.length; r += 1) {
+                const round = currentDrawRounds[r];
+                const matches = round.matches || [];
+                for (let i = 0; i < matches.length; i += 1) {
+                    if (String(matches[i].matchKey) === wantKey) {
+                        return { round: round, index: i, match: matches[i] };
+                    }
+                }
+            }
+        }
+        for (let r = 0; r < currentDrawRounds.length; r += 1) {
+            const round = currentDrawRounds[r];
+            const matches = round.matches || [];
+            for (let i = 0; i < matches.length; i += 1) {
+                const m = matches[i];
+                if (!playersAlign(m, liveMatch)) continue;
+                if (!sameTournament(liveMatch)) continue;
+                if (!sameRound(m, round.round, liveMatch)) continue;
+                return { round: round, index: i, match: m };
+            }
+        }
+        return null;
+    }
+
+    function flipSetScores(scores) {
+        if (!Array.isArray(scores)) return scores;
+        return scores.map((set) => {
+            if (typeof set === 'string') {
+                const dash = set.indexOf('-');
+                if (dash === -1) return set;
+                return set.slice(dash + 1) + '-' + set.slice(0, dash);
+            }
+            if (set && typeof set === 'object') {
+                const next = Object.assign({}, set);
+                const p1 = set.p1 != null ? set.p1 : set.player1;
+                const p2 = set.p2 != null ? set.p2 : set.player2;
+                if (set.p1 != null || set.p2 != null) {
+                    next.p1 = p2;
+                    next.p2 = p1;
+                }
+                if (set.player1 != null || set.player2 != null) {
+                    next.player1 = p2;
+                    next.player2 = p1;
+                }
+                return next;
+            }
+            return set;
+        });
+    }
+
+    function overlayId(round, match) {
+        return String(match.matchKey || '') + ':' + String(round.round || '') + ':' + playerKey(match.player1Key) + ':' + playerKey(match.player2Key);
+    }
+
+    function clearLiveFlag(match) {
+        match.isLive = false;
+        const status = String(match.status == null ? '' : match.status).trim().toLowerCase();
+        if (status === 'live' || status === '1' || status === 'inplay' || status === 'in play'
+            || status === 'in-progress' || status === 'in progress') {
+            match.status = '';
+        }
+    }
+
+    function applyLiveMatches(matches) {
+        if (!currentDrawKey || !currentDrawRounds.length) {
+            pendingLiveMatches = Array.isArray(matches) ? matches : [];
+            return false;
+        }
+        const seen = [];
+        const finishedRounds = [];
+        let updated = false;
+        (matches || []).forEach((liveMatch) => {
+            const slot = findDrawSlot(liveMatch);
+            if (!slot) return;
+            if (matchHasWinner(slot.match)) return;
+            const align = playersAlign(slot.match, liveMatch);
+            const next = Object.assign({}, slot.match);
+            next.isLive = liveMatch.isLive === true || String(liveMatch.status || '').toLowerCase() === 'live';
+            if (liveMatch.status) next.status = liveMatch.status;
+            if (liveMatch.setScores != null) {
+                next.setScores = align === 'flip' ? flipSetScores(liveMatch.setScores) : liveMatch.setScores;
+            }
+            if (matchHasWinner(liveMatch)) {
+                if (liveMatch.winner === 'player1' || liveMatch.winner === 'player2') {
+                    next.winner = align === 'flip'
+                        ? (liveMatch.winner === 'player1' ? 'player2' : 'player1')
+                        : liveMatch.winner;
+                }
+                if (liveMatch.winnerId != null) next.winnerId = liveMatch.winnerId;
+                finishedRounds.push(cleanRound(slot.round.round));
+            }
+            slot.round.matches[slot.index] = next;
+            seen.push(overlayId(slot.round, next));
+            updated = true;
+        });
+        liveOverlayIds.forEach((id) => {
+            if (seen.indexOf(id) !== -1) return;
+            currentDrawRounds.forEach((round) => {
+                (round.matches || []).forEach((match, index) => {
+                    if (overlayId(round, match) !== id) return;
+                    if (matchHasWinner(match)) return;
+                    const next = Object.assign({}, match);
+                    clearLiveFlag(next);
+                    round.matches[index] = next;
+                    updated = true;
+                });
+            });
+        });
+        liveOverlayIds = seen;
+        pendingLiveMatches = null;
+        if (updated) {
+            updateDrawSubHeader(currentDrawRounds);
+            if (bracketMakerCtl && bracketMakerCtl.renderNow) bracketMakerCtl.renderNow();
+            else renderBracketView();
+            const labels = [...new Set(finishedRounds.filter(Boolean))];
+            if (labels.length) showDrawToast('Draw updated — new results in ' + labels.join(', '));
+        } else if (liveScoreUpdatedAt) {
+            updateDrawSubHeader(currentDrawRounds);
+        }
+        return updated;
+    }
+
+    function applyPendingLiveList() {
+        let list = pendingLiveMatches;
+        if ((!list || !list.length) && typeof LiveEngine !== 'undefined' && LiveEngine.getLastMatches) {
+            list = LiveEngine.getLastMatches();
+        }
+        if (list && list.length) applyLiveMatches(list);
+    }
+
+    function syncDrawLiveEngine() {
+        if (typeof LiveEngine === 'undefined') return;
+        if (!currentDrawKey) {
+            LiveEngine.stop();
+            return;
+        }
+        LiveEngine.setTour(currentDrawTour);
+        if (typeof LiveEngine.isPolling === 'function' && LiveEngine.isPolling()) LiveEngine.refresh();
+        else LiveEngine.start();
+    }
+
     function updateDrawSubHeader(rounds) {
         const allMatches = rounds.flatMap(r => r.matches);
-        const liveCount  = allMatches.filter(m => m.isLive || m.status === '1').length;
+        const age = scoreAgeApi();
+        const liveCount = allMatches.filter(m => age
+            ? age.isCurrentlyLive(m, liveScoreUpdatedAt, Date.now())
+            : (m.isLive || m.status === '1')).length;
         const subEl = document.getElementById('drawViewSub');
         if (!subEl) return;
 
@@ -896,11 +1116,45 @@ document.addEventListener('DOMContentLoaded', () => {
               ).round)
             : '';
 
-        const roundLabel = latestRound ? latestRound + ' · ' : '';
-        const liveLabel  = liveCount > 0
-            ? '<span class="draw-live-badge">' + liveCount + ' Live</span> · '
-            : '';
-        subEl.innerHTML = roundLabel + liveLabel + 'Updated moments ago';
+        subEl.replaceChildren();
+        if (latestRound) {
+            const roundBit = document.createElement('span');
+            roundBit.textContent = latestRound;
+            subEl.appendChild(roundBit);
+        }
+        if (liveCount > 0) {
+            if (subEl.childNodes.length) {
+                const sep = document.createElement('span');
+                sep.textContent = ' · ';
+                subEl.appendChild(sep);
+            }
+            const liveBit = document.createElement('span');
+            liveBit.className = 'draw-live-badge';
+            liveBit.textContent = liveCount + ' Live';
+            subEl.appendChild(liveBit);
+        }
+        if (allMatches.length) {
+            if (subEl.childNodes.length) {
+                const sep = document.createElement('span');
+                sep.textContent = ' · ';
+                subEl.appendChild(sep);
+            }
+            const note = document.createElement('span');
+            note.className = 'draw-scores-updated';
+            note.textContent = age ? age.pageNote(liveScoreUpdatedAt, Date.now()) : "Scores haven't been updated yet.";
+            subEl.appendChild(note);
+        }
+        if (typeof TW !== 'undefined') TW.drawScoreUpdatedAt = liveScoreUpdatedAt;
+    }
+
+    function armDrawAgeRecheck() {
+        if (drawAgeTimer) clearInterval(drawAgeTimer);
+        drawAgeTimer = setInterval(() => {
+            if (document.hidden || !currentDrawRounds.length) return;
+            updateDrawSubHeader(currentDrawRounds);
+            if (bracketMakerCtl && bracketMakerCtl.renderNow) bracketMakerCtl.renderNow();
+            else renderBracketView();
+        }, 30 * 1000);
     }
 
     // ── Open draw ─────────────────────────────────────────────────────────
@@ -909,8 +1163,10 @@ document.addEventListener('DOMContentLoaded', () => {
         currentDrawTour = tour;
         currentDrawName = tournamentName || '';
         currentDrawYear = parseInt(season, 10) || new Date().getFullYear();
+        liveOverlayIds = [];
 
         stopDrawLivePoll();   // cancel polling from any previously-open draw
+        syncDrawLiveEngine();
         currentDrawPayload = null;
         drawLayoutUserSet = false;
         currentDrawLayout = 'bracket';
@@ -926,7 +1182,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const titleEl = document.getElementById('drawViewTitle');
         const subEl   = document.getElementById('drawViewSub');
         if (titleEl) titleEl.textContent = fullName + ' — Full Draw';
-        if (subEl)   subEl.innerHTML     = 'Loading…';
+        if (subEl)   subEl.textContent   = 'Loading…';
 
         // Reset controls
         document.getElementById('roundTabs').innerHTML        = '';
@@ -934,7 +1190,8 @@ document.addEventListener('DOMContentLoaded', () => {
             '<div class="draw-loading"><span>Loading draw…</span></div>';
 
         try {
-            const data   = await apiFetch(`/api/draws?tournamentKey=${tournamentKey}&season=${season}&tour=${tour}`);
+            const fetched = await apiFetch(`/api/draws?tournamentKey=${tournamentKey}&season=${season}&tour=${tour}`, { includeResponse: true });
+            const data   = fetched && fetched.data ? fetched.data : fetched;
             const rounds = data.rounds || [];
             currentDrawRounds = rounds;
 
@@ -945,6 +1202,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             updateDrawSubHeader(rounds);
+            armDrawAgeRecheck();
 
             // Detect Round Robin: all rounds are RR or Bronze — no bracket
             // Coerce roundId to number since the API may return strings.
@@ -1040,6 +1298,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             // Draw rendered — start live polling for results as they come in.
+            applyPendingLiveList();
+            syncDrawLiveEngine();
             startDrawLivePoll();
 
         } catch (err) {
@@ -1055,9 +1315,12 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('drawView').style.display     = 'none';
         document.getElementById('calendarView').style.display = '';
         stopDrawLivePoll();
+        currentDrawKey = null;
+        liveOverlayIds = [];
+        pendingLiveMatches = null;
+        syncDrawLiveEngine();
         if (typeof TW !== 'undefined' && TW.BracketMaker) TW.BracketMaker.teardown();
         bracketMakerCtl = null;
-        currentDrawKey = null;
         currentDrawRounds = [];
         currentDrawPayload = null;
         drawLayoutUserSet = false;
@@ -1116,9 +1379,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const key = currentDrawKey;
         if (!key) return;
         try {
-            const data = await apiFetch(
-                `/api/draws?tournamentKey=${key}&season=${currentDrawYear}&tour=${currentDrawTour}`);
+            const fetched = await apiFetch(
+                `/api/draws?tournamentKey=${key}&season=${currentDrawYear}&tour=${currentDrawTour}`,
+                { includeResponse: true });
             if (currentDrawKey !== key) return;            // switched/closed mid-fetch
+            const data = fetched && fetched.data ? fetched.data : fetched;
             const fresh = data.rounds || [];
             const anyLive = fresh.some(r => (r.matches || []).some(m => m.isLive));
             let changed = [];
@@ -1127,6 +1392,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 changed = changedRoundLabels(currentDrawRounds, fresh);
                 currentDrawRounds.length = 0;              // in-place replace (keep reference)
                 fresh.forEach(r => currentDrawRounds.push(r));
+                liveOverlayIds = [];
+                applyPendingLiveList();
                 updateDrawSubHeader(currentDrawRounds);
                 needsRender = true;
             }
@@ -1157,35 +1424,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) stopDrawLivePoll();
-        else if (currentDrawKey && currentDrawRounds.length) startDrawLivePoll();
+        else if (currentDrawKey && currentDrawRounds.length) {
+            syncDrawLiveEngine();
+            startDrawLivePoll();
+        } else {
+            syncDrawLiveEngine();
+        }
     });
 
     // ── Live update subscription ─────────────────────────────────────────────
-    window.addEventListener('tw:live-update', ({ detail: { matches } }) => {
-        if (!currentDrawKey || !currentDrawRounds.length || !matches.length) return;
+    window.addEventListener('tw:live-update', ({ detail }) => {
+        if (detail && Object.prototype.hasOwnProperty.call(detail, 'fetchedAt')) {
+            noteLiveScoreTime(detail.fetchedAt);
+        }
+        applyLiveMatches(detail && detail.matches);
+    });
 
-        let updated = false;
-        matches.forEach(liveMatch => {
-            currentDrawRounds.forEach(r => {
-                r.matches.forEach((m, i) => {
-                    if (m.matchKey === liveMatch.matchKey || m.player1Key === liveMatch.player1Key) {
-                        r.matches[i] = Object.assign({}, m, liveMatch);
-                        updated = true;
-                    }
-                });
-            });
-        });
-
-        if (updated) {
-            updateDrawSubHeader(currentDrawRounds);
-            // Route through the maker if active so pick-mode/decoration survives a
-            // live update; else plain official re-render.
-            if (bracketMakerCtl && bracketMakerCtl.renderNow) bracketMakerCtl.renderNow();
-            else renderBracketView();
-
-            const liveRounds = [...new Set(matches.map(m => cleanRound(m.round)).filter(Boolean))];
-            if (liveRounds.length) {
-                showDrawToast('Draw updated — new results in ' + liveRounds.join(', '));
+    window.addEventListener('tw:live-status', ({ detail }) => {
+        if (detail && Object.prototype.hasOwnProperty.call(detail, 'fetchedAt')) {
+            noteLiveScoreTime(detail.fetchedAt);
+            if (currentDrawKey && currentDrawRounds.length) {
+                updateDrawSubHeader(currentDrawRounds);
+                if (bracketMakerCtl && bracketMakerCtl.renderNow) bracketMakerCtl.renderNow();
+                else renderBracketView();
             }
         }
     });
@@ -1193,6 +1454,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ── Init ───────────────────────────────────────────────────────────────
     document.getElementById('calYearLabel').textContent = calYear;
     buildAccordion(calYear);
+    syncDrawLiveEngine();
 
     // Deep-link: ?tournamentKey=X&season=Y&name=Z&tour=W opens a draw directly
     const qp      = new URLSearchParams(window.location.search);

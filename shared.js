@@ -92,8 +92,15 @@ async function apiFetch(path, options = {}) {
     const json = await res.json();
     if (!json.ok) throw new Error(json.error || 'API error');
     // Livescore needs the Response so X-Fetched-At can be read. Every other
-    // caller still receives json.data only.
-    if (includeResponse) return { data: json.data, response: res };
+    // caller still receives json.data only. asOf / statusAsOf ride the envelope.
+    if (includeResponse) {
+        return {
+            data: json.data,
+            response: res,
+            asOf: typeof json.asOf === 'string' ? json.asOf : '',
+            statusAsOf: typeof json.statusAsOf === 'string' ? json.statusAsOf : '',
+        };
+    }
     return json.data;
 }
 

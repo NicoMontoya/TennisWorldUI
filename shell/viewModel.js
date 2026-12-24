@@ -30,6 +30,19 @@ import {
 } from './derive.js';
 import { matchupPath } from './matchup.js';
 import { hrefFor } from './router.js';
+import '../scoreAge.js';
+
+function scoreAge() {
+    return globalThis.TW && globalThis.TW.ScoreAge ? globalThis.TW.ScoreAge : null;
+}
+
+function tourUpdateAt(data, tour) {
+    const times = data && data.tourTimes ? data.tourTimes : null;
+    if (times && tour && times[tour]) return times[tour];
+    if (data && data.statusAsOf) return data.statusAsOf;
+    if (data && data.fetchedAt) return data.fetchedAt;
+    return '';
+}
 
 const SAMPLE_BANNER = 'Sample data. Fictional players and tournaments. The Live chip follows the sample clock, not a real match. Not probabilities. Not personal records.';
 
@@ -123,14 +136,18 @@ function rivalryHref(side1, side2, route) {
     }, route.fileMode ? '/sprint1.html' : '/today');
 }
 
-function matchRow(match, tournament, players, route, now, timeZone) {
+function matchRow(match, tournament, players, route, now, timeZone, updateAt) {
     const phase = deriveMatchPhase(match, now);
     const timed = hasStartsAt(match);
     const local = timed ? formatStartLocal(match.startsAtUtc, timeZone) : null;
     const tba = formatTbaLabel(match.date, timeZone);
     const p1 = players.get(match.player1Id);
     const p2 = players.get(match.player2Id);
-    const score = (phase === 'final' || phase === 'live') ? scoreLine(match) : '';
+    const age = scoreAge();
+    const shown = age && updateAt !== null ? age.displayFor(match, updateAt, now, timeZone) : null;
+    const score = (phase === 'final' || (shown && (shown.kind === 'live' || shown.kind === 'last')) || phase === 'live')
+        ? scoreLine(match)
+        : '';
     let primary = '';
     let timeMuted = false;
     if (score) primary = score;
@@ -139,15 +156,17 @@ function matchRow(match, tournament, players, route, now, timeZone) {
         primary = tba;
         timeMuted = true;
     } else if (local) primary = local.label;
-    const chip = phase === 'live'
-        ? 'Live'
-        : phase === 'final'
-            ? 'Final'
-            : phase === 'scheduled'
-                ? 'Scheduled'
-                : phase === 'upcoming'
-                    ? 'Upcoming'
-                    : 'Unconfirmed';
+    const chip = shown && shown.kind !== 'other'
+        ? shown.label
+        : phase === 'live'
+            ? 'Live'
+            : phase === 'final'
+                ? 'Final'
+                : phase === 'scheduled'
+                    ? 'Scheduled'
+                    : phase === 'upcoming'
+                        ? 'Upcoming'
+                        : 'Unconfirmed';
     const face = presentMatch(match, timeZone);
     const side1 = playerSide(p1, match.player1Seed, route);
     const side2 = playerSide(p2, match.player2Seed, route);
@@ -158,9 +177,18 @@ function matchRow(match, tournament, players, route, now, timeZone) {
         ? (winner === side1.id ? 'p1' : winner === side2.id ? 'p2' : '')
         : '';
     const liveScore = scoreLine(match);
-    const liveLabel = face.status === 'Live'
-        ? `Live, ${side1.name} vs ${side2.name}, ${liveScore}`
-        : '';
+    let liveLabel = '';
+    if (shown && shown.kind === 'live') {
+        liveLabel = liveScore
+            ? `Live, ${side1.name} vs ${side2.name}, ${liveScore}`
+            : `Live, ${side1.name} vs ${side2.name}`;
+    } else if (shown && shown.kind === 'last' && age) {
+        liveLabel = age.lastScoreAria(side1.name, side2.name, shown.score, updateAt, timeZone);
+    } else if (face.status === 'Live' && (!shown || shown.kind === 'other')) {
+        liveLabel = liveScore
+            ? `Live, ${side1.name} vs ${side2.name}, ${liveScore}`
+            : `Live, ${side1.name} vs ${side2.name}`;
+    }
     return {
         id: match.id,
         href: rivalry || hrefFor({ ...route, view: 'tournament', entityId: tournament.id, matchId: match.id }, route.fileMode ? '/sprint1.html' : '/today'),
@@ -172,10 +200,16 @@ function matchRow(match, tournament, players, route, now, timeZone) {
         } : null,
         round: labelRound(match, tournament),
         roundId: match.roundId == null ? '' : String(match.roundId),
-        phase,
+        phase: shown && shown.live ? 'live' : (shown && shown.kind !== 'other' ? shown.kind : phase),
         chip,
         primary,
         timeMuted,
+        asOfLine: shown && shown.asOf ? shown.asOf : '',
+        slot: shown && shown.kind !== 'other' ? shown.label : face.slot,
+        slotKind: shown && shown.live ? 'live' : (shown && shown.kind !== 'other' ? 'last' : face.slotKind),
+        detail: shown && shown.kind === 'live'
+            ? shown.score
+            : (shown && shown.kind !== 'other' ? (shown.score || shown.label) : face.detail),
         picksLocked: !timed,
         startLabel: local ? local.label : tba,
         surface: tournament.surface,
@@ -183,10 +217,7 @@ function matchRow(match, tournament, players, route, now, timeZone) {
         tournamentName: tournament.name,
         p1: side1,
         p2: side2,
-        status: face.status,
-        slot: face.slot,
-        slotKind: face.slotKind,
-        detail: face.detail,
+        status: shown && shown.kind !== 'other' ? shown.label : face.status,
         timeText: face.timeText,
         winnerSide,
         liveLabel,
@@ -210,7 +241,7 @@ function groupSort(a, b) {
     return String(a.name).localeCompare(String(b.name));
 }
 
-function groupsFromMatches(entries, route, now, timeZone, players) {
+function groupsFromMatches(entries, route, now, timeZone, players, updateAt) {
     const byT = new Map();
     entries.forEach(({ match, tournament }) => {
         if (!byT.has(tournament.id)) byT.set(tournament.id, { tournament, matches: [] });
@@ -225,7 +256,8 @@ function groupsFromMatches(entries, route, now, timeZone, players) {
         rows: matches
             .slice()
             .sort((a, b) => compareStatusOrder(a, b))
-            .map((match) => matchRow(match, tournament, players, route, now, timeZone)),
+            .map((match) => matchRow(match, tournament, players, route, now, timeZone, updateAt)),
+        heading: scoreAge() && updateAt !== null ? scoreAge().sectionHeading(matches, updateAt, now) : '',
     })).sort(groupSort);
 }
 
@@ -258,10 +290,11 @@ function daysFromCards(cards, data, route, now, timeZone, players) {
         if (!byDate.has(key)) byDate.set(key, []);
         byDate.get(key).push({ match, tournament });
     });
+    const updateAt = data.mode === 'sample' ? null : tourUpdateAt(data, route.tour);
     return [...byDate.keys()].sort(compareDateKey).map((key) => ({
         date: key,
         label: key ? formatScheduleHeader(key) : 'Date TBA',
-        groups: groupsFromMatches(byDate.get(key), route, now, timeZone, players),
+        groups: groupsFromMatches(byDate.get(key), route, now, timeZone, players, updateAt),
     }));
 }
 
@@ -365,10 +398,14 @@ function sheetModel(match, tournament, players, meetings, route, now, timeZone) 
     };
 }
 
-function drawModel(tournament, matches, players, now) {
+function drawModel(tournament, matches, players, now, updateAt) {
     const groups = new Map();
     matches.forEach((match) => {
         const phase = deriveMatchPhase(match, now);
+        const age = scoreAge();
+        const liveNow = age && updateAt !== null
+            ? age.isCurrentlyLive(match, updateAt, now)
+            : phase === 'live';
         const p1 = players.get(match.player1Id);
         const p2 = players.get(match.player2Id);
         const row = {
@@ -389,7 +426,7 @@ function drawModel(tournament, matches, players, now) {
                     ? 'player2'
                     : null,
             setScores: match.setScores || [],
-            isLive: phase === 'live',
+            isLive: liveNow,
             status: phase === 'final' ? 'finished' : '',
         };
         if (!groups.has(match.roundId)) groups.set(match.roundId, []);
@@ -493,13 +530,14 @@ function scheduleModel(data, route, now, timeZone, players) {
 }
 
 function todayModel(data, route, now, timeZone, viewer, players) {
+    const updateAt = data.mode === 'sample' ? null : tourUpdateAt(data, route.tour);
     const tourMatches = (data.matches || []).filter((match) => {
         const tournament = (data.tournaments || []).find((item) => item.id === match.tournamentId);
         return tournament && tournament.tour === route.tour;
     });
     const rows = tourMatches.map((match) => {
         const tournament = data.tournaments.find((item) => item.id === match.tournamentId);
-        return { match, row: matchRow(match, tournament, players, route, now, timeZone) };
+        return { match, row: matchRow(match, tournament, players, route, now, timeZone, updateAt) };
     }).sort((a, b) => compareMatchOrder(a.match, b.match, timeZone));
     const live = rows.filter((item) => item.row.phase === 'live').map((item) => item.row);
     const today = localDateISO(now, timeZone);
@@ -514,7 +552,7 @@ function todayModel(data, route, now, timeZone, viewer, players) {
         const tournament = data.tournaments.find((item) => item.id === match.tournamentId);
         return tournament ? { match, tournament } : null;
     }).filter(Boolean);
-    const split = splitTierGroups(groupsFromMatches(visible, route, now, timeZone, players));
+    const split = splitTierGroups(groupsFromMatches(visible, route, now, timeZone, players, updateAt));
     const follows = (viewer.follows || []).map((favorite) => {
         const player = [...players.values()].find((item) => item.id === favorite.playerKey);
         return {
@@ -532,7 +570,9 @@ function todayModel(data, route, now, timeZone, viewer, players) {
         follows,
         groups: split.tour,
         lowerGroups: split.lower,
-        scoresNote: scoresBehindNote(data.statusAsOf, now),
+        scoresNote: data.mode === 'sample' || !visible.length
+            ? ''
+            : scoresBehindNote(updateAt, now, timeZone),
         followsNote: viewer.sampleSession
             ? 'Sample follows for the fictional member. Not your account.'
             : viewer.signedIn
@@ -574,7 +614,7 @@ function playerModel(data, route, players, now, timeZone) {
     let nextRow = null;
     if (next) {
         const tournament = (data.tournaments || []).find((item) => item.id === next.match.tournamentId);
-        if (tournament) nextRow = matchRow(next.match, tournament, players, route, now, timeZone);
+        if (tournament) nextRow = matchRow(next.match, tournament, players, route, now, timeZone, data.mode === 'sample' ? null : tourUpdateAt(data, tournament.tour));
     }
     const recent = related
         .filter((match) => deriveMatchPhase(match, now) === 'final')
@@ -619,7 +659,7 @@ function tournamentModel(data, route, players, now, timeZone) {
     const matches = (data.matches || [])
         .filter((match) => match.tournamentId === tournament.id)
         .sort((a, b) => compareStatusOrder(a, b));
-    const rows = matches.map((match) => matchRow(match, tournament, players, route, now, timeZone));
+    const rows = matches.map((match) => matchRow(match, tournament, players, route, now, timeZone, data.mode === 'sample' ? null : tourUpdateAt(data, tournament.tour)));
     const rounds = [...new Set(rows.map((row) => row.roundId))];
     const visible = rows.filter((row) => {
         if (route.tab === 'results' && row.phase !== 'final') return false;
@@ -645,7 +685,7 @@ function tournamentModel(data, route, players, now, timeZone) {
         empty: visible.length || route.tab === 'draw'
             ? ''
             : (data.mode === 'sample' ? 'No matches in this round.' : SCHEDULE_UPDATING),
-        draw: drawModel(tournament, matches, players, now),
+        draw: drawModel(tournament, matches, players, now, data.mode === 'sample' ? null : tourUpdateAt(data, tournament.tour)),
     };
 }
 

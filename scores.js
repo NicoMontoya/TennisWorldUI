@@ -142,10 +142,25 @@ function isDelayedStatus(status) {
     return s === 'delayed' || s === 'postponed' || s === 'suspended';
 }
 
+let livescoreFetchedAt = null;
+
+function scoreAgeApi() {
+    return (typeof TW !== 'undefined' && TW.ScoreAge) ? TW.ScoreAge : null;
+}
+
+function matchDisplay(m) {
+    const age = scoreAgeApi();
+    if (!age) return null;
+    return age.displayFor(m, livescoreFetchedAt, Date.now());
+}
+
 function matchPhase(m) {
-    if (m && m.isLive) return 'live';
+    const shown = matchDisplay(m);
+    if (shown && shown.live) return 'live';
     if (m && isFinishedStatus(m.status)) return 'finished';
     if (m && isDelayedStatus(m.status)) return 'delayed';
+    if (shown && (shown.kind === 'last' || shown.kind === 'in-play' || shown.kind === 'no-result')) return 'last';
+    if (!shown && m && m.isLive) return 'live';
     return 'upcoming';
 }
 
@@ -182,8 +197,7 @@ function shouldRestartLiveFromHub(lastHadLive, matches, explicit) {
 // Upstream fetch time is the X-Fetched-At response header (ISO 8601 UTC).
 // The livescore body stays a bare array. Missing, blank, or unparseable
 // means not stale — never substitute the client arrival time.
-const STALE_LIVE_MS = 5 * 60 * 1000;
-const STALE_LIVE_BANNER = 'Live scores are temporarily unavailable. Results and draws are up to date.';
+const STALE_LIVE_MS = 10 * 60 * 1000;
 
 function readLivescoreFetchedAt(headerValue) {
     if (typeof headerValue !== 'string') return null;
@@ -194,12 +208,12 @@ function readLivescoreFetchedAt(headerValue) {
 }
 
 function isLivescoreStale(fetchedAt, nowMs) {
-    if (fetchedAt == null || fetchedAt === '') return false;
+    const age = scoreAgeApi();
+    if (age) return !age.isFresh(fetchedAt, nowMs);
+    if (fetchedAt == null || fetchedAt === '') return true;
     const t = Date.parse(fetchedAt);
-    if (Number.isNaN(t)) return false;
+    if (Number.isNaN(t) || t < Date.UTC(1980, 0, 1)) return true;
     const now = typeof nowMs === 'number' ? nowMs : Date.now();
-    // More than 5 minutes ahead is clock skew, not stale data.
-    if (t - now > STALE_LIVE_MS) return false;
     return (now - t) > STALE_LIVE_MS;
 }
 
@@ -243,6 +257,8 @@ function formatAsOfLabel(fetchedAt, nowMs) {
 }
 
 function phaseLabel(m) {
+    const shown = matchDisplay(m);
+    if (shown && shown.kind !== 'other') return shown.label;
     const phase = matchPhase(m);
     if (phase === 'live') return 'Live';
     if (phase === 'upcoming') return 'Upcoming';
@@ -454,7 +470,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let categoryFilter = null;
     let lastUpdatedAt = null;
     let updatedTimer = null;
-    let livescoreFetchedAt = null;
+    livescoreFetchedAt = null;
     let livescoreCount = 0;
     let lastLiveStatus = 'idle';
     let listMounted = false;
@@ -549,8 +565,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return (m && m.finalResult) || '';
     }
 
-    function gameText(m) {
-        if (m && m.isLive && m.currentGame) return formatGameScore(m.currentGame);
+    function gameText() {
         return '';
     }
 
@@ -816,20 +831,22 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!badge) return;
         const phase = matchPhase(m);
         const label = badge.querySelector('.smc-badge-label');
-        const staleLive = phase === 'live' && shouldShowStaleLive(livescoreCount, livescoreFetchedAt);
-        if (staleLive) {
-            const asOf = formatAsOfLabel(livescoreFetchedAt);
-            badge.className = 'smc-badge smc-badge-stale';
-            if (!asOf) {
-                badge.hidden = true;
-                if (label) label.textContent = '';
-                return;
+        const shown = matchDisplay(m);
+        badge.hidden = false;
+        if (shown && (shown.kind === 'last' || shown.kind === 'in-play')) {
+            badge.className = 'smc-badge smc-badge-last';
+            if (label) label.textContent = shown.asOf ? shown.label + ' · ' + shown.asOf : shown.label;
+            const p1 = m.player1Name || 'Player';
+            const p2 = m.player2Name || 'Player';
+            const age = scoreAgeApi();
+            if (shown.kind === 'last' && age) {
+                badge.setAttribute('aria-label', age.lastScoreAria(p1, p2, shown.score, livescoreFetchedAt));
+            } else {
+                badge.removeAttribute('aria-label');
             }
-            badge.hidden = false;
-            if (label) label.textContent = asOf;
             return;
         }
-        badge.hidden = false;
+        badge.removeAttribute('aria-label');
         badge.className = 'smc-badge smc-badge-' + phase;
         if (label) label.textContent = statusText(m);
     }
@@ -997,34 +1014,41 @@ document.addEventListener('DOMContentLoaded', () => {
         paintWinner(row, live);
     }
 
-    function paintStaleBanner(stale) {
+    function paintStaleBanner() {
         const host = document.querySelector('.scores-digest .hub-container');
-        const existing = document.getElementById('scoresStaleBanner');
-        if (!stale) {
-            if (existing) existing.remove();
+        if (!host) return;
+        let note = document.getElementById('scoresUpdatedNote');
+        if (!flatMatches.length) {
+            if (note) note.remove();
             return;
         }
-        const banner = existing || el('p', 'scores-stale-banner');
-        banner.id = 'scoresStaleBanner';
-        banner.setAttribute('role', 'status');
-        banner.textContent = STALE_LIVE_BANNER;
-        if (!existing && host) host.insertBefore(banner, host.firstChild);
+        if (!note) {
+            note = el('p', 'scores-updated-note');
+            note.id = 'scoresUpdatedNote';
+            host.insertBefore(note, host.firstChild);
+        }
+        const age = scoreAgeApi();
+        note.textContent = age ? age.pageNote(livescoreFetchedAt, Date.now()) : "Scores haven't been updated yet.";
+    }
+
+    function anyCurrentlyLive() {
+        const age = scoreAgeApi();
+        return (flatMatches || []).some(m => age ? age.isCurrentlyLive(m, livescoreFetchedAt, Date.now()) : !!(m && m.isLive));
     }
 
     function syncStaleLiveView() {
-        const stale = shouldShowStaleLive(livescoreCount, livescoreFetchedAt);
-        paintStaleBanner(stale);
+        paintStaleBanner();
+        const liveNow = anyCurrentlyLive();
         const pill = document.getElementById('liveStatusPill');
         if (pill) {
-            pill.hidden = stale;
-            if (!stale) {
-                pill.className = `live-status-pill live-status-${lastLiveStatus}`;
-                pill.textContent = lastLiveStatus === 'connected' ? '● Live'
-                    : lastLiveStatus === 'idle' ? 'No live matches'
-                    : '⚠ Reconnecting…';
-            }
+            pill.hidden = false;
+            pill.className = `live-status-pill live-status-${liveNow ? 'connected' : lastLiveStatus}`;
+            pill.textContent = liveNow ? 'Live'
+                : lastLiveStatus === 'idle' ? 'No live matches'
+                : lastLiveStatus === 'connected' ? 'In play at last update'
+                : '⚠ Reconnecting…';
         }
-        setScoresNavLive(!stale && lastLiveStatus === 'connected');
+        setScoresNavLive(liveNow);
         document.querySelectorAll('#scoresList .smc[data-match-key]').forEach(row => {
             const match = flatMatches.find(m => matchKeyOf(m) === row.dataset.matchKey);
             if (match) paintRow(row, match, { flash: false });
@@ -1040,21 +1064,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function stampDigestUpdated(iso) {
-        lastUpdatedAt = iso ? new Date(iso) : new Date();
+    function stampDigestUpdated() {
         paintDigestUpdated();
-        clearTimeout(updatedTimer);
-        updatedTimer = setTimeout(function tick() {
-            paintDigestUpdated();
-            updatedTimer = setTimeout(tick, 1000);
-        }, 1000);
     }
 
     function paintDigestUpdated() {
         const node = document.getElementById('digestUpdated');
-        if (!node || !lastUpdatedAt) return;
-        const secs = Math.max(0, Math.floor((Date.now() - lastUpdatedAt.getTime()) / 1000));
-        node.textContent = `Updated ${secs}s ago`;
+        if (!node) return;
+        node.textContent = '';
+        node.hidden = true;
     }
 
     function setScoresNavLive(on) {
@@ -1200,6 +1218,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 categoryFilter = null;
                 paintHeader(null);
                 renderFlatList([]);
+                syncStaleLiveView();
                 return;
             }
 
@@ -1212,6 +1231,7 @@ document.addEventListener('DOMContentLoaded', () => {
             categoryFilter = resolveCategory(merged);
             paintHeader(data.tournament);
             renderFlatList(merged);
+            syncStaleLiveView();
             ensureLiveEngine(merged, !!(opts && opts.explicit));
 
         } catch (err) {
@@ -1281,6 +1301,11 @@ document.addEventListener('DOMContentLoaded', () => {
             scheduleHubPoll();
         }
     });
+
+    setInterval(() => {
+        if (document.hidden) return;
+        syncStaleLiveView();
+    }, 30 * 1000);
 
     loadHub();
     scheduleHubPoll();

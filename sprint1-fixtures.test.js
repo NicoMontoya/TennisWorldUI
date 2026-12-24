@@ -319,7 +319,7 @@ describe('round labels and tier groups', () => {
 describe('live feed errors, as-of time, and text safety', () => {
     it('ignores the 1970 sentinel and formats as-of in the viewer zone', () => {
         const fetchTime = Date.parse('2026-11-15T23:40:00.000Z');
-        expect(chooseFetchedAt('1970-01-01T00:00:00.000Z', fetchTime)).toBe('2026-11-15T23:40:00.000Z');
+        expect(chooseFetchedAt('1970-01-01T00:00:00.000Z', fetchTime)).toBe(null);
         const view = buildView({
             data: {
                 mode: 'live',
@@ -341,7 +341,7 @@ describe('live feed errors, as-of time, and text safety', () => {
             viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
         });
         expect(view.banner).toBe('Schedule is updating. Check back soon.');
-        expect(view.asOf).toBe('as of Nov 15, 4:40 PM MST');
+        expect(view.asOf).toBe('');
         expect(view.schedule.empty).toBe(SCHEDULE_UPDATING);
         expect(`${view.banner} ${view.asOf}`).not.toMatch(/quota|paid feed|1970/i);
     });
