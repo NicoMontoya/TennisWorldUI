@@ -281,7 +281,11 @@ function renderOpen(host, model) {
         host.appendChild(notice);
     }
     if (!model.groups || !model.groups.length) {
-        if (!model.openNotice) {
+        if (model.someHiddenNotice) {
+            const hidden = el('p', 's1-note', model.someHiddenNotice);
+            hidden.setAttribute('role', 'status');
+            host.appendChild(hidden);
+        } else if (!model.openNotice) {
             host.appendChild(el('p', 's1-empty', model.emptyOpen || PICKS_COPY.emptyOpen));
         }
         return;
@@ -290,6 +294,11 @@ function renderOpen(host, model) {
         host.appendChild(el('h2', 's1-group-title', group.name || ''));
         (group.matches || []).forEach((match) => host.appendChild(renderMatchCard(match)));
     });
+    if (model.someHiddenNotice) {
+        const hidden = el('p', 's1-note', model.someHiddenNotice);
+        hidden.setAttribute('role', 'status');
+        host.appendChild(hidden);
+    }
 }
 
 function renderMatchCard(match) {

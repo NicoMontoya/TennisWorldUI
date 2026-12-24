@@ -152,6 +152,7 @@ describe('old API payloads keep today\'s picks screens', () => {
             },
         });
         expect(loaded.state.pausedTours).toEqual([]);
+        expect(loaded.state.someHidden).toBe(false);
         expect(loaded.state.countingPaused).toBe(false);
         expect(loaded.state.open).toHaveLength(2);
         expect(loaded.state.mine.every((row) => row.counts == null)).toBe(true);
@@ -161,6 +162,7 @@ describe('old API payloads keep today\'s picks screens', () => {
         expect(open.host.textContent).not.toContain(PICKS_COPY.pausedAll);
         expect(open.host.textContent).not.toContain(PICKS_COPY.pausedWta);
         expect(open.host.textContent).not.toContain(PICKS_COPY.emptyOpen);
+        expect(open.host.textContent).not.toContain(PICKS_COPY.someHidden);
 
         const mine = render(loaded.state, 'mine');
         expect(mine.host.textContent).toContain('Correct');
@@ -444,6 +446,70 @@ describe('new API pause, counts, and save codes', () => {
         expect(host.textContent).not.toContain('No matches to pick right now');
         const notice = walk(host).find((node) => node.getAttribute && node.getAttribute('role') === 'status');
         expect(notice.className).toBe('s1-note');
+    });
+
+    it('shows the someHidden line once under the open list', async () => {
+        const loaded = await loadMemberPicks({
+            fetch: async (url) => {
+                if (url === '/api/picks/open') {
+                    return jsonResponse({
+                        ok: true,
+                        data: { ...PICKS_API_FIXTURES.open, pausedTours: [], someHidden: true },
+                    });
+                }
+                if (url === '/api/picks/mine') {
+                    return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.mine });
+                }
+                return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.leaderboard });
+            },
+        });
+        expect(loaded.state.someHidden).toBe(true);
+        const { view, host } = render(loaded.state, 'open');
+        expect(view.someHiddenNotice).toBe('Some matches are missing while we update the schedule.');
+        expect(host.textContent).toContain('Some matches are missing while we update the schedule.');
+        expect(host.textContent).toContain('Jannik Sinner');
+        const notices = walk(host).filter((node) => node.getAttribute && node.getAttribute('role') === 'status');
+        expect(notices).toHaveLength(1);
+        expect(notices[0].className).toBe('s1-note');
+        expect(notices[0].textContent).toBe('Some matches are missing while we update the schedule.');
+        const last = host.children[host.children.length - 1];
+        expect(last).toBe(notices[0]);
+    });
+
+    it('puts the someHidden line in place of the empty open text', () => {
+        const { view, host } = render(ready({ open: [], someHidden: true }), 'open');
+        expect(view.emptyOpen).toBe('');
+        expect(host.textContent).toContain('Some matches are missing while we update the schedule.');
+        expect(host.textContent).not.toContain('No matches to pick right now');
+    });
+
+    it('hides the someHidden line when both tours are paused or the field is missing', async () => {
+        const both = render(ready({
+            open: [],
+            pausedTours: ['ATP', 'WTA'],
+            someHidden: true,
+        }), 'open');
+        expect(both.host.textContent).toContain('Picks are paused while we update the schedule.');
+        expect(both.host.textContent).not.toContain('Some matches are missing while we update the schedule.');
+
+        const missing = await loadOpen({
+            fetch: async () => jsonResponse({ ok: true, data: PICKS_API_FIXTURES.open }),
+        });
+        expect(missing.data.someHidden).toBeUndefined();
+        const loaded = await loadMemberPicks({
+            fetch: async (url) => {
+                if (url === '/api/picks/open') {
+                    return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.open });
+                }
+                if (url === '/api/picks/mine') {
+                    return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.mine });
+                }
+                return jsonResponse({ ok: true, data: PICKS_API_FIXTURES.leaderboard });
+            },
+        });
+        expect(loaded.state.someHidden).toBe(false);
+        const { host } = render(loaded.state, 'open');
+        expect(host.textContent).not.toContain('Some matches are missing while we update the schedule.');
     });
 
     it('reads locksAtUtc for the card clock and ignores the start time', () => {

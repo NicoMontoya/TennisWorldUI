@@ -20,6 +20,7 @@ export const PICKS_COPY = {
     pausedAll: 'Picks are paused while we update the schedule.',
     pausedAtp: 'ATP picks are paused while we update the schedule.',
     pausedWta: 'WTA picks are paused while we update the schedule.',
+    someHidden: 'Some matches are missing while we update the schedule.',
     notCountedCorrect: 'Correct \u00b7 Not counted',
     notCountedWrong: 'Wrong \u00b7 Not counted',
     pending: 'Pending',
@@ -192,6 +193,10 @@ export function readMinePayload(data) {
     }).filter(Boolean);
 }
 
+export function readSomeHidden(data) {
+    return Boolean(data && data.someHidden === true);
+}
+
 export function readPausedTours(data) {
     const raw = data && Array.isArray(data.pausedTours) ? data.pausedTours : [];
     const tours = [];
@@ -361,8 +366,10 @@ export function presentPicks(state, options = {}) {
         mine: row.isMe === true,
     }));
     const pausedTours = Array.isArray(source.pausedTours) ? source.pausedTours : [];
+    const bothPaused = pausedTours.includes('ATP') && pausedTours.includes('WTA');
     const openNotice = pausedTourNotice(pausedTours);
     const countingPaused = source.countingPaused === true;
+    const someHidden = source.someHidden === true && !bothPaused;
     const openMatches = (Array.isArray(source.open) ? source.open : []).filter((match) => (
         !pausedTours.includes(match.tour)
     ));
@@ -402,7 +409,8 @@ export function presentPicks(state, options = {}) {
         loadError: phase === 'error' ? (source.loadError || '') : '',
         groups,
         openNotice: ready ? openNotice : '',
-        emptyOpen: ready && !groups.length && !openNotice ? PICKS_COPY.emptyOpen : '',
+        someHiddenNotice: ready && someHidden ? PICKS_COPY.someHidden : '',
+        emptyOpen: ready && !groups.length && !openNotice && !someHidden ? PICKS_COPY.emptyOpen : '',
         mine: {
             showRecord: ready && mineRows.length > 0,
             record: `${tally.correct}\u2013${tally.wrong}`,
@@ -568,11 +576,11 @@ export function rowOffScreen(row, frame) {
 }
 
 export function emptyBoardState() {
-    return { phase: 'ready', open: [], mine: [], board: [], errors: {}, pausedTours: [], countingPaused: false };
+    return { phase: 'ready', open: [], mine: [], board: [], errors: {}, pausedTours: [], countingPaused: false, someHidden: false };
 }
 
 export function idleBoard() {
-    return { phase: 'idle', open: [], mine: [], board: [], errors: {}, pausedTours: [], countingPaused: false };
+    return { phase: 'idle', open: [], mine: [], board: [], errors: {}, pausedTours: [], countingPaused: false, someHidden: false };
 }
 
 export function sampleBoard(now) {
