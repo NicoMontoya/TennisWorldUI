@@ -330,6 +330,7 @@ describe('rankings shell boundaries', () => {
         expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
         expect(read('./styles.css')).toMatch(/--text-muted:\s*#666670/);
         expect(read('./styles.css')).toMatch(/--text-muted:\s*#848d97/);
+        expect(read('./shell/sprint1.css')).toMatch(/\.s1-rankings-date\s*\{[^}]*margin:\s*0 0 16px/);
         const rankingsPaint = app.slice(app.indexOf("route.view === 'rankings'"), app.indexOf("} else if (!allowed && !liveFeed)"));
         expect(rankingsPaint).not.toMatch(/loadLiveFeed/);
     });

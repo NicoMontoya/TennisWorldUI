@@ -460,6 +460,10 @@ html[data-tw-preview="sprint1"] .nav-link {
     flex: 0 0 auto;
 }
 
+.s1-rankings-date {
+    margin: 0 0 16px;
+}
+
 .s1-skel-card {
     height: 96px;
     margin-bottom: 0.75rem;
