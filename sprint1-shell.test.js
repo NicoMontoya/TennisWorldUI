@@ -6,7 +6,7 @@ import { SAMPLE_NOW, buildSampleDataset } from './shell/fixtures.js';
 import { applyNav, planClick } from './shell/navPlan.js';
 import { sampleFixturesAllowed } from './shell/previewGate.js';
 import { hrefFor, parseLocation, resolveLegacyEntity } from './shell/router.js';
-import { buildView, sanitizeDisplayName, viewerFromUser } from './shell/viewModel.js';
+import { buildView, lookupPlayer, sanitizeDisplayName, viewerFromUser } from './shell/viewModel.js';
 import { classify, ensureSample } from './scripts/sprint1-preview.mjs';
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -458,6 +458,42 @@ describe('player and tournament links', () => {
         expect(wrongTournament.view).toBe('tournament');
         expect(wrongTournament.tournament.missing).toBe(true);
         expect(wrongTournament.schedule).toBeNull();
+    });
+
+    it('looks up a player on a copied tour:id map', () => {
+        const players = new Map([
+            ['ATP:83795', { id: '83795', tour: 'ATP', name: 'Jaime Faria' }],
+            ['WTA:83795', { id: '83795', tour: 'WTA', name: 'Alana Subasic' }],
+        ]);
+        const copied = new Map(players);
+        expect(copied.lookup).toBeUndefined();
+        expect(lookupPlayer(copied, '83795', 'ATP').name).toBe('Jaime Faria');
+        expect(lookupPlayer(copied, '83795', 'WTA').name).toBe('Alana Subasic');
+        expect(lookupPlayer(copied, '83795', null)).toBeNull();
+        expect(read('./shell/viewModel.js')).not.toMatch(/\.lookup\s*=/);
+        const view = buildView({
+            data: {
+                mode: 'live',
+                now: NOW,
+                fetchedAt: null,
+                stale: false,
+                error: null,
+                neverHadData: false,
+                tournaments: [],
+                matches: [],
+                players: [
+                    { id: '83795', tour: 'ATP', name: 'Jaime Faria', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] },
+                    { id: '83795', tour: 'WTA', name: 'Alana Subasic', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] },
+                ],
+                meetings: [],
+                gates: [],
+            },
+            route: parseLocation('/p/wta/83795', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(view.player.name).toBe('Alana Subasic');
     });
 
     it('keeps next match and recent results on the linked tour when an id is shared', () => {

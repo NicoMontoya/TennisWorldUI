@@ -85,16 +85,18 @@ function tourKey(tour) {
     return tour === 'WTA' ? 'WTA' : 'ATP';
 }
 
+export function lookupPlayer(players, id, tour) {
+    if (!players || typeof players.get !== 'function') return null;
+    if (tour !== 'ATP' && tour !== 'WTA') return null;
+    return players.get(`${tour}:${id}`) || null;
+}
+
 function playersById(players) {
     const map = new Map();
     (players || []).forEach((player) => {
         if (!player || player.id == null) return;
         map.set(`${tourKey(player.tour)}:${player.id}`, player);
     });
-    map.lookup = (id, tour) => {
-        if (tour !== 'ATP' && tour !== 'WTA') return null;
-        return map.get(`${tour}:${id}`) || null;
-    };
     return map;
 }
 
@@ -147,8 +149,8 @@ function matchRow(match, tournament, players, route, now, timeZone) {
     const timed = hasStartsAt(match);
     const local = timed ? formatStartLocal(match.startsAtUtc, timeZone) : null;
     const tba = formatTbaLabel(match.date, timeZone);
-    const p1 = players.lookup(match.player1Id, tournament.tour);
-    const p2 = players.lookup(match.player2Id, tournament.tour);
+    const p1 = lookupPlayer(players, match.player1Id, tournament.tour);
+    const p2 = lookupPlayer(players, match.player2Id, tournament.tour);
     const score = (phase === 'final' || phase === 'live') ? scoreLine(match) : '';
     let primary = '';
     let timeMuted = false;
@@ -372,8 +374,8 @@ function formStrip(player) {
 
 function sheetModel(match, tournament, players, meetings, route, now, timeZone) {
     const row = matchRow(match, tournament, players, route, now, timeZone);
-    const p1 = players.lookup(match.player1Id, tournament.tour);
-    const p2 = players.lookup(match.player2Id, tournament.tour);
+    const p1 = lookupPlayer(players, match.player1Id, tournament.tour);
+    const p2 = lookupPlayer(players, match.player2Id, tournament.tour);
     return {
         ...row,
         title: `${row.p1.name} vs ${row.p2.name}`,
@@ -390,8 +392,8 @@ function drawModel(tournament, matches, players, now) {
     const groups = new Map();
     matches.forEach((match) => {
         const phase = deriveMatchPhase(match, now);
-        const p1 = players.lookup(match.player1Id, tournament.tour);
-        const p2 = players.lookup(match.player2Id, tournament.tour);
+        const p1 = lookupPlayer(players, match.player1Id, tournament.tour);
+        const p2 = lookupPlayer(players, match.player2Id, tournament.tour);
         const row = {
             roundId: match.roundId,
             roundName: match.roundName || '',
@@ -589,7 +591,7 @@ function tournamentOnTour(data, tournamentId, tour) {
 }
 
 function playerModel(data, route, players, now, timeZone) {
-    const player = players.lookup(route.entityId, route.tour);
+    const player = lookupPlayer(players, route.entityId, route.tour);
     if (!player) return null;
     const related = (data.matches || []).filter((match) => {
         if (match.player1Id !== player.id && match.player2Id !== player.id) return false;
@@ -611,18 +613,18 @@ function playerModel(data, route, players, now, timeZone) {
         .map((match) => {
             const tournament = tournamentOnTour(data, match.tournamentId, player.tour);
             const opponentId = match.player1Id === player.id ? match.player2Id : match.player1Id;
-            const opponent = players.lookup(opponentId, player.tour);
+            const opponent = lookupPlayer(players, opponentId, player.tour);
             const won = match.winnerId === player.id;
             return {
                 text: `${won ? 'W' : 'L'} vs ${opponent ? opponent.name : 'Player'} · ${scoreLine(match)} · ${tournament ? tournament.name : ''}`,
             };
         });
     const opponent = next
-        ? players.lookup(next.match.player1Id === player.id ? next.match.player2Id : next.match.player1Id, player.tour)
+        ? lookupPlayer(players, next.match.player1Id === player.id ? next.match.player2Id : next.match.player1Id, player.tour)
         : null;
     const meetingOpponent = opponent || [...(data.meetings || [])]
         .filter((meeting) => meeting.player1Id === player.id || meeting.player2Id === player.id)
-        .map((meeting) => players.lookup(meeting.player1Id === player.id ? meeting.player2Id : meeting.player1Id, player.tour))
+        .map((meeting) => lookupPlayer(players, meeting.player1Id === player.id ? meeting.player2Id : meeting.player1Id, player.tour))
         .find(Boolean);
     return {
         id: player.id,
