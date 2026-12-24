@@ -288,11 +288,14 @@ export function groupOpenMatches(matches) {
 export function tallyPicks(rows) {
     let correct = 0;
     let wrong = 0;
+    let points = 0;
     (rows || []).forEach((row) => {
-        if (row.result === 'correct') correct += 1;
-        else if (row.result === 'wrong') wrong += 1;
+        if (row.result === 'correct') {
+            correct += 1;
+            if (row.counts !== false) points += 1;
+        } else if (row.result === 'wrong') wrong += 1;
     });
-    return { correct, wrong, points: correct };
+    return { correct, wrong, points };
 }
 
 export function meRecordLine(rows) {

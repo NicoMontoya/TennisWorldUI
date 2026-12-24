@@ -340,6 +340,49 @@ describe('new API pause, counts, and save codes', () => {
         expect(host.textContent).toContain('Wrong \u00b7 Not counted');
         const extras = walk(host).filter((node) => node.className === 's1-mine-extra').map((node) => node.textContent);
         expect(extras).toEqual([' +1']);
+        expect(view.mine.record).toBe('2\u20131');
+        expect(view.mine.points).toBe('1 pt');
+        expect(view.meLine).toBe('2\u20131 \u00b7 1 pt');
+    });
+
+    it('keeps the record and adds a point only when a correct pick counts', () => {
+        const mine = readMinePayload({
+            picks: [
+                { ...PICKS_API_FIXTURES.mine.picks[0], matchKey: 'c1', counts: false },
+                { ...PICKS_API_FIXTURES.mine.picks[0], matchKey: 'c2', counts: false },
+                { ...PICKS_API_FIXTURES.mine.picks[0], matchKey: 'c3', counts: true },
+                { ...PICKS_API_FIXTURES.mine.picks[1], matchKey: 'w1', counts: true },
+            ],
+        });
+        const { view, host } = render({
+            phase: 'ready',
+            open: [],
+            mine,
+            board: [],
+            errors: {},
+        }, 'mine');
+        expect(view.mine.record).toBe('3\u20131');
+        expect(view.mine.points).toBe('1 pt');
+        expect(view.meLine).toBe('3\u20131 \u00b7 1 pt');
+        expect(host.textContent).toContain('3\u20131');
+        expect(host.textContent).toContain('1 pt');
+        expect(host.textContent).not.toContain('3 pts');
+        const missing = readMinePayload({
+            picks: [
+                { ...PICKS_API_FIXTURES.mine.picks[0], matchKey: 'old-correct' },
+                { ...PICKS_API_FIXTURES.mine.picks[1], matchKey: 'old-wrong' },
+            ],
+        });
+        const oldView = presentPicks({
+            phase: 'ready',
+            open: [],
+            mine: missing,
+            board: [],
+            errors: {},
+        }, { segment: 'mine', now: NOW, timeZone: 'UTC' });
+        expect(oldView.mine.record).toBe('1\u20131');
+        expect(oldView.mine.points).toBe('1 pt');
+        expect(oldView.meLine).toBe('1\u20131 \u00b7 1 pt');
     });
 
     it('shows the WTA pause notice above ATP cards and keeps those cards open', () => {
