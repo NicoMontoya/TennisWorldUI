@@ -85,6 +85,10 @@ function loadServiceWorker() {
                 'tw-v53-shell',
                 'tw-v54-api',
                 'tw-v54-shell',
+                'tw-v57-api',
+                'tw-v57-shell',
+                'tw-v58-api',
+                'tw-v58-shell',
                 'tw-v59-api',
                 'tw-v59-shell',
             ]);
@@ -335,6 +339,10 @@ describe('service worker bracket bypass', () => {
             'tw-v53-shell',
             'tw-v54-api',
             'tw-v54-shell',
+            'tw-v57-api',
+            'tw-v57-shell',
+            'tw-v58-api',
+            'tw-v58-shell',
         ]);
         expect(sw.self.clients.claimed).toBe(true);
     });

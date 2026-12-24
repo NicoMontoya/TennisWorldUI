@@ -185,17 +185,37 @@
         document.body.style.overflow = '';
     }
 
-    // ── "TennisWorld Prediction" section (additive, reuses TW.ProbBar) ────
-    // Appended after the H2H content renders; renders nothing if the
-    // prediction API is unreachable or ProbBar isn't loaded.
+    function modelWinDisplayOn() {
+        return typeof TW !== 'undefined'
+            && TW.ModelWinDisplay
+            && typeof TW.ModelWinDisplay.isEnabled === 'function'
+            && TW.ModelWinDisplay.isEnabled() === true;
+    }
+
+    // ── Head-to-head win-estimate section ────────────────────────────────
+    // While the shared model display switch is off, keep the section and
+    // show Design's notice. No bar, no percentage, and no /api/predict.
+    // When the switch is on, restore the ProbBar mount.
     function mountH2HPrediction(contentEl, tour) {
-        if (typeof TW === 'undefined' || !TW.ProbBar || !playerA || !playerB) return;
+        if (!playerA || !playerB) return;
         try {
+            const scroll = contentEl.querySelector('.h2h-modal-scroll') || contentEl;
+            if (!modelWinDisplayOn()) {
+                const section = el('div', 'h2h-pred');
+                section.appendChild(el('h4', 'h2h-pred-title', 'Win estimate'));
+                section.appendChild(el(
+                    'p',
+                    'h2h-pred-note',
+                    "We're still testing our win estimates, so they're hidden for now."
+                ));
+                scroll.appendChild(section);
+                return;
+            }
+            if (typeof TW === 'undefined' || !TW.ProbBar) return;
             const section = el('div', 'h2h-pred');
             section.appendChild(el('h4', 'h2h-pred-title', 'TennisWorld Prediction'));
             const barHost = el('div');
             section.appendChild(barHost);
-            const scroll = contentEl.querySelector('.h2h-modal-scroll') || contentEl;
             scroll.appendChild(section);
             TW.ProbBar.mount(barHost, {
                 player1Key:  playerA.playerKey,
@@ -262,7 +282,7 @@
     document.addEventListener('DOMContentLoaded', init);
 
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = { renderDropdown, safePlayerKey, safeTour };
+        module.exports = { renderDropdown, safePlayerKey, safeTour, mountH2HPrediction };
     }
 
 }());
