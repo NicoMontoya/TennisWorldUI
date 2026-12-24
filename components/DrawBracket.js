@@ -352,7 +352,9 @@ window.TW = window.TW || {};
         const p1Won  = m.winner === 'player1';
         const p2Won  = m.winner === 'player2';
         const isDone = isFinishedStatus(m.status);
-        const isLive = m.isLive;
+        const age = (typeof TW !== 'undefined' && TW.ScoreAge) ? TW.ScoreAge : null;
+        const updateAt = (typeof TW !== 'undefined') ? TW.drawScoreUpdatedAt : null;
+        const isLive = age ? age.isCurrentlyLive(m, updateAt, Date.now()) : !!m.isLive;
         const isDelayed = !isLive && !isDone && isDelayedStatus(m.status);
         const isInf  = slot.type === 'inferred';
         const isChamp = isDone && slot.match.roundId === 12; // champion

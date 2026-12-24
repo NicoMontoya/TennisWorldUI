@@ -7637,8 +7637,15 @@ html[data-theme="dark"]       .nav-theme-toggle .icon-sun  { display: block; }
     line-height: 1.45;
 }
 
+.smc-badge-last,
+.smc-badge-stale,
+.scores-updated-note {
+    color: var(--text-secondary);
+    background: transparent;
+}
+
 .smc-badge-stale {
-    color: var(--text-muted);
+    color: var(--text-secondary);
     background: transparent;
     text-transform: none;
     letter-spacing: 0;

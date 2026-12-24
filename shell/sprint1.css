@@ -327,6 +327,13 @@ html[data-tw-preview="sprint1"] .nav-link {
     background: var(--accent-live-dim);
 }
 
+.s1-chip-last,
+.s1-match-asof,
+.s1-live-heading {
+    color: var(--text-secondary);
+    background: transparent;
+}
+
 .s1-live-dot {
     width: 6px;
     height: 6px;

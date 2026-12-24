@@ -9,11 +9,13 @@ import {
     readTier,
 } from './derive.js';
 import { RELEASE_GATES } from './dataSource.js';
+import '../scoreAge.js';
 
 export const FIXTURES_PATH = '/api/fixtures';
+export const FIXTURES_PATHS = ['/api/fixtures?tour=ATP', '/api/fixtures?tour=WTA'];
 export const LIVESCORE_PATHS = ['/api/livescore?tour=ATP', '/api/livescore?tour=WTA'];
 
-const ALLOWED = [/^\/api\/fixtures$/, /^\/api\/livescore\?tour=(ATP|WTA)$/];
+const ALLOWED = [/^\/api\/fixtures(?:\?tour=(?:ATP|WTA))?$/, /^\/api\/livescore\?tour=(ATP|WTA)$/];
 const FINISHED = new Set(['finished', 'ended', 'retired', 'walkover']);
 
 export function routeToken(value) {
@@ -227,13 +229,14 @@ export function normalizeFixtures(fixtureRows, liveRows) {
     };
 }
 
-function shellFrom(dataset, fetchedAt, now, empty, statusAsOf) {
+function shellFrom(dataset, fetchedAt, now, empty, statusAsOf, tourTimes) {
     const body = empty ? emptyDataset() : dataset;
     return {
         mode: 'live',
         now,
         fetchedAt: fetchedAt || null,
         statusAsOf: typeof statusAsOf === 'string' ? statusAsOf : '',
+        tourTimes: tourTimes || { ATP: '', WTA: '' },
         stale: false,
         error: empty ? SCHEDULE_UPDATING : null,
         neverHadData: empty,
@@ -249,10 +252,11 @@ function shellFrom(dataset, fetchedAt, now, empty, statusAsOf) {
 export function liveShellFromFeed(feed, now) {
     const clock = Number.isFinite(now) ? now : Date.now();
     const statusAsOf = feed && typeof feed.statusAsOf === 'string' ? feed.statusAsOf : '';
+    const tourTimes = feed && feed.tourTimes ? feed.tourTimes : { ATP: '', WTA: '' };
     if (!feed || !feed.ok || !feed.dataset || !feed.dataset.matches.length) {
-        return shellFrom(emptyDataset(), feed && feed.fetchedAt, clock, true, '');
+        return shellFrom(emptyDataset(), feed && feed.fetchedAt, clock, true, '', tourTimes);
     }
-    return shellFrom(feed.dataset, feed.fetchedAt, clock, false, statusAsOf);
+    return shellFrom(feed.dataset, feed.fetchedAt, clock, false, statusAsOf, tourTimes);
 }
 
 async function readApi(fetchImpl, url) {
@@ -274,8 +278,10 @@ async function readApi(fetchImpl, url) {
             body = null;
         }
         const ok = !!(response && response.ok && body && body.ok === true && Array.isArray(body.data));
-        const rawStamp = ok && body && typeof body.statusAsOf === 'string' ? body.statusAsOf : '';
-        const statusAsOf = rawStamp && !Number.isNaN(Date.parse(rawStamp)) ? rawStamp : '';
+        const age = globalThis.TW && globalThis.TW.ScoreAge;
+        const statusAsOf = age
+            ? (age.readUpdateTime(header, body) || '')
+            : '';
         return { ok, rows: ok ? body.data : [], fetchedAtHeader: header, statusAsOf };
     } catch (err) {
         return { ok: false, rows: [], fetchedAtHeader: null };
@@ -288,15 +294,19 @@ export async function loadLiveFeed(options = {}) {
     const fixtures = await readApi(fetchImpl, FIXTURES_PATH);
     const liveParts = await Promise.all(LIVESCORE_PATHS.map((path) => readApi(fetchImpl, path)));
     const liveRows = liveParts.reduce((acc, part) => acc.concat(part.ok ? part.rows : []), []);
+    const tourTimes = {
+        ATP: (liveParts[0] && liveParts[0].statusAsOf) || fixtures.statusAsOf || '',
+        WTA: (liveParts[1] && liveParts[1].statusAsOf) || fixtures.statusAsOf || '',
+    };
     const fetchedAt = chooseFetchedAt(
-        [fixtures.fetchedAtHeader].concat(liveParts.map((part) => part.fetchedAtHeader)),
-        now,
+        [tourTimes.ATP, tourTimes.WTA, fixtures.fetchedAtHeader, fixtures.statusAsOf],
     );
     const dataset = fixtures.ok ? normalizeFixtures(fixtures.rows, liveRows) : emptyDataset();
     const feed = {
         ok: fixtures.ok && dataset.matches.length > 0,
         fetchedAt,
-        statusAsOf: fixtures.statusAsOf || '',
+        statusAsOf: tourTimes.ATP || tourTimes.WTA || fixtures.statusAsOf || '',
+        tourTimes,
         dataset,
     };
     return { ...feed, shell: liveShellFromFeed(feed, now) };

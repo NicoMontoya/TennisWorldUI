@@ -3,6 +3,7 @@
 
 export function chipModifier(kind) {
     if (kind === 'live') return 'live';
+    if (kind === 'last') return 'last';
     if (kind === 'delayed') return 'delayed';
     if (kind === 'scheduled') return 'scheduled';
     if (kind === 'final' || kind === 'walkover' || kind === 'cancelled') return 'final';
@@ -68,6 +69,12 @@ export function buildMatchRow(doc, row) {
         detail.className = row.slotKind === 'scheduled' ? 's1-match-detail s1-time-muted' : 's1-match-detail';
         detail.textContent = row.detail;
         main.appendChild(detail);
+    }
+    if (row && row.asOfLine) {
+        const asOf = doc.createElement('span');
+        asOf.className = 's1-match-asof';
+        asOf.textContent = row.asOfLine;
+        main.appendChild(asOf);
     }
     open.appendChild(main);
     open.appendChild(slotNode(doc, row));

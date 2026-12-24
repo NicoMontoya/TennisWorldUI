@@ -417,6 +417,7 @@ function renderGroupList(host, groups) {
         const title = el('h3', 's1-group-title');
         title.appendChild(link('s1-group-link', group.name, group.href, 'view'));
         host.appendChild(title);
+        if (group.heading) host.appendChild(el('p', 's1-note s1-live-heading', group.heading));
         const list = el('div', 's1-rows');
         (group.rows || []).forEach((row) => list.appendChild(renderMatch(row)));
         host.appendChild(list);
@@ -897,6 +898,7 @@ function renderSheet(model) {
     if (line) {
         sheetBody.appendChild(el('p', data.slotKind === 'scheduled' ? 's1-match-primary s1-time-muted' : 's1-match-primary', line));
     }
+    if (data.asOfLine) sheetBody.appendChild(el('p', 's1-note s1-match-asof', data.asOfLine));
     if (data.slot) sheetBody.appendChild(el('p', `s1-slot s1-chip s1-chip-${chipModifier(data.slotKind)}`, data.slot));
     if (data.round) sheetBody.appendChild(el('p', 's1-note', data.round));
     [data.p1, data.p2].forEach((player, index) => {
@@ -997,7 +999,7 @@ function armLiveRefresh(allowed) {
         if (document.hidden) return;
         const route = currentRoute();
         if (route.view === 'me' || route.view === 'picks' || route.view === 'matchup') return;
-        liveForce = true;
+        if (liveFeed && liveFeed.shell) liveFeed.shell.now = Date.now();
         paint();
     }, LIVE_REFRESH_MS);
 }

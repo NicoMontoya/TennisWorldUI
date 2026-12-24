@@ -94,9 +94,10 @@ const LiveEngine = (() => {
                 ? response.headers.get('X-Fetched-At')
                 : null;
             const list = Array.isArray(data) ? data : [];
-            const fetchedAt = typeof readLivescoreFetchedAt === 'function'
-                ? readLivescoreFetchedAt(headerValue)
-                : null;
+            const age = (typeof TW !== 'undefined' && TW.ScoreAge) ? TW.ScoreAge : null;
+            const fetchedAt = age
+                ? age.readUpdateTime(headerValue, data)
+                : (typeof readLivescoreFetchedAt === 'function' ? readLivescoreFetchedAt(headerValue) : null);
             const hasLive = list.some(m => m && m.isLive);
             lastHadLive = hasLive;
 

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { buildMatchRow } from './shell/matchRow.js';
 import {
     SCHEDULE_UPDATING,
-    SCORES_BEHIND,
     STATUS_STALE_MS,
     compareStatusOrder,
     formatClock,
@@ -261,24 +260,15 @@ describe('local time in America/Phoenix and Europe/London', () => {
     });
 });
 
-describe('stale score footnote', () => {
-    it('appears only after statusAsOf is older than 10 minutes', () => {
+describe('score age footnote', () => {
+    it('shows the feed update time and treats a missing time as not updated', () => {
         const older = new Date(NOW - STATUS_STALE_MS - 1).toISOString();
         const exact = new Date(NOW - STATUS_STALE_MS).toISOString();
-        const fresher = new Date(NOW - STATUS_STALE_MS + 1).toISOString();
-        expect(scoresBehindNote(older, NOW)).toBe(SCORES_BEHIND);
-        expect(scoresBehindNote(exact, NOW)).toBe('');
-        expect(scoresBehindNote(fresher, NOW)).toBe('');
-        expect(scoresBehindNote('', NOW)).toBe('');
-        expect(scoresBehindNote(undefined, NOW)).toBe('');
-        expect(scoresBehindNote('not-a-date', NOW)).toBe('');
-        expect(viewAt('/today', PHOENIX, older).today.scoresNote).toBe('Scores may be a few minutes behind.');
-        expect(viewAt('/today', LONDON, exact).today.scoresNote).toBe('');
-        expect(viewAt('/today', PHOENIX, '').today.scoresNote).toBe('');
-        expect(viewAt('/today', PHOENIX, fresher).banner).not.toContain(SCORES_BEHIND);
-        const schedule = viewAt('/schedule', PHOENIX, older);
-        expect(JSON.stringify(schedule.schedule)).not.toContain(SCORES_BEHIND);
+        expect(viewAt('/today', PHOENIX, older).today.scoresNote).toMatch(/^Scores updated /);
+        expect(viewAt('/today', LONDON, exact).today.scoresNote).toMatch(/^Scores updated /);
+        expect(viewAt('/today', PHOENIX, '').today.scoresNote).toMatch(/^Scores updated /);
         expect(SCHEDULE_UPDATING).toBe('Schedule is updating. Check back soon.');
+        expect(read('./shell/derive.js')).not.toMatch(/Scores may be a few minutes behind/);
     });
 });
 
@@ -313,9 +303,9 @@ describe('reduced motion and text rendering', () => {
         expect(painter).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|document\.write/);
         expect(view).toMatch(/`Live, \$\{side1\.name\} vs \$\{side2\.name\}, \$\{liveScore\}`/);
         expect(view).not.toMatch(/\.innerHTML|insertAdjacentHTML/);
-        expect(page.match(/<script/g)).toHaveLength(5);
+        expect(page.match(/<script/g)).toHaveLength(6);
         expect(page).not.toMatch(/auth\.js/);
-        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v57'/);
+        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
 
         const doc = createDoc();
         const host = doc.createElement('div');
