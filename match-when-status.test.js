@@ -109,11 +109,30 @@ describe('status labels', () => {
             startsAtUtc: '2025-12-30T16:00:00.000Z',
             date: '2025-12-30',
         }, PHOENIX, NOW).slot).toBe('No result yet');
+    });
 
-        expect(presentMatch({
-            status: 'Finished',
-            startsAtUtc: '2025-12-30T16:00:00.000Z',
-        }, NEW_YORK, NOW).slot).toBe('No result yet');
+    it('uses 12 hours from the start time, not the viewer calendar day', () => {
+        const start = Date.parse('2026-01-01T10:00:00.000Z');
+        const match = { status: 'Not Started', startsAtUtc: '2026-01-01T10:00:00.000Z' };
+        expect(presentMatch(match, PHOENIX, start + (11 * 60 + 59) * 60 * 1000).slot).toBe('Awaiting score');
+        expect(presentMatch(match, PHOENIX, start + 12 * 60 * 60 * 1000).slot).toBe('No result yet');
+
+        // 11 PM Phoenix on 1 Jan is 06:00 UTC on 2 Jan. 12:12 AM Phoenix is 1 h 12 min later.
+        const late = { status: 'Not Started', startsAtUtc: '2026-01-02T06:00:00.000Z' };
+        expect(presentMatch(late, PHOENIX, Date.parse('2026-01-02T07:12:00.000Z')).slot).toBe('Awaiting score');
+
+        // 7 AM Phoenix on 1 Jan is 14:00 UTC. Thirteen hours later is still the same local day.
+        const morning = { status: 'Not Started', startsAtUtc: '2026-01-01T14:00:00.000Z' };
+        expect(presentMatch(morning, PHOENIX, Date.parse('2026-01-02T03:00:00.000Z')).slot).toBe('No result yet');
+
+        const finished = presentMatch({ status: 'Finished', startsAtUtc: '2026-01-01T10:00:00.000Z' }, PHOENIX, NOW);
+        expect(finished.slot).toBe('Final');
+        expect(finished.detail).toBe('Result not available yet');
+
+        expect(presentMatch({ status: 'Not Started', date: '2025-12-30' }, PHOENIX, NOW).slot).toBe('');
+        expect(presentMatch({ status: 'Not Started', date: '2025-12-30' }, PHOENIX, NOW).timeText).toBe('Tue, Dec 30');
+        expect(presentMatch({ status: 'Not Started', date: '2026-01-01' }, PHOENIX, NOW).slot).not.toBe('Awaiting score');
+        expect(presentMatch({ status: 'Not Started', date: '2026-01-01' }, PHOENIX, NOW).slot).not.toBe('No result yet');
     });
 
     it('shows W/O only when the data says walkover', () => {
@@ -143,5 +162,10 @@ describe('status labels', () => {
         }, MELBOURNE, NOW)).toBe('No result yet');
         expect(statusText({ status: 'Walkover', winner: 'player1' }, PHOENIX, NOW)).toBe('W/O');
         expect(statusText({ status: 'Finished', winner: 'player1' }, PHOENIX, NOW)).toBe('Final');
+        expect(statusText({ status: 'Finished' }, PHOENIX, NOW)).toBe('Final');
+        expect(statusText({ status: 'Not Started', date: '2025-12-30' }, PHOENIX, NOW)).not.toBe('No result yet');
+        const start = Date.parse('2026-01-01T10:00:00.000Z');
+        expect(statusText({ status: 'Not Started', date: '2026-01-01T10:00:00.000Z' }, PHOENIX, start + (11 * 60 + 59) * 60 * 1000)).toBe('Awaiting score');
+        expect(statusText({ status: 'Not Started', date: '2026-01-01T10:00:00.000Z' }, PHOENIX, start + 12 * 60 * 60 * 1000)).toBe('No result yet');
     });
 });

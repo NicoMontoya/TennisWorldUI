@@ -558,6 +558,18 @@ function dataSaysWalkover(m) {
     return status === 'walkover' || status === 'w/o';
 }
 
+function matchHasWinner(m) {
+    const winner = m && (m.winner != null && String(m.winner).trim() ? m.winner : m.winnerId);
+    return winner != null && String(winner).trim() !== '';
+}
+
+function resultNote(m) {
+    if (matchPhase(m) === 'finished' && !dataSaysWalkover(m) && !matchHasWinner(m)) {
+        return 'Result not available yet';
+    }
+    return '';
+}
+
 function statusText(m, timeZone, now) {
     const zone = scoresTimeZone(timeZone);
     const clock = scoresNow(now);
@@ -565,12 +577,13 @@ function statusText(m, timeZone, now) {
     if (phase === 'live') return 'Live';
     if (phase === 'delayed') return 'Delayed';
     if (dataSaysWalkover(m)) return 'W/O';
-    if (phase === 'finished' && scoreHasResult(m)) return 'Final';
-    const day = matchCalendarDayScores(m, zone);
-    const today = localDateISOScores(clock, zone);
-    if (!scoreHasResult(m) && day && day < today) return 'No result yet';
+    if (phase === 'finished') return 'Final';
     const start = matchInstantMs(m);
-    if (!scoreHasResult(m) && (phase === 'finished' || (!isNaN(start) && start < clock))) return 'Awaiting score';
+    if (!isNaN(start)) {
+        const elapsed = clock - start;
+        if (elapsed >= 12 * 60 * 60 * 1000) return 'No result yet';
+        if (elapsed >= 0) return 'Awaiting score';
+    }
     const when = formatMatchWhen(m, zone, clock);
     return when || '';
 }
@@ -923,6 +936,8 @@ document.addEventListener('DOMContentLoaded', () => {
         head.appendChild(kicker);
         head.appendChild(game);
         card.appendChild(head);
+        const note = resultNote(m);
+        if (note) card.appendChild(el('p', 'smc-result-note', note));
 
         const event = el('div', 'smc-event');
         const tourney = el('span', 'smc-tournament');

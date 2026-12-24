@@ -15,6 +15,7 @@ import {
     formatTbaLabel,
     hasStartsAt,
     isEarlierTodayMatch,
+    isWithinResultWait,
     isIgnoredFetchedAt,
     localDateISO,
     matchCalendarDay,
@@ -510,7 +511,8 @@ function todayModel(data, route, now, timeZone, viewer, players) {
     const next = rows.find((item) => item.row.phase === 'upcoming' || item.row.phase === 'scheduled');
     const visible = tourMatches.filter((match) => {
         if (resolveMatchStatus(match) === 'Live') return true;
-        return matchCalendarDay(match, timeZone) === today;
+        if (matchCalendarDay(match, timeZone) === today) return true;
+        return isWithinResultWait(match, now);
     }).map((match) => {
         const tournament = data.tournaments.find((item) => item.id === match.tournamentId);
         return tournament ? { match, tournament } : null;

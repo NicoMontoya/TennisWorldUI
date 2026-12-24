@@ -8,6 +8,8 @@
 export const SCHEDULE_UPDATING = 'Schedule is updating. Check back soon.';
 export const SCORES_BEHIND = 'Scores may be a few minutes behind.';
 export const STATUS_STALE_MS = 10 * 60 * 1000;
+export const RESULT_WAIT_MS = 12 * 60 * 60 * 1000;
+export const RESULT_NOT_AVAILABLE = 'Result not available yet';
 export const LOWER_TIER_HEADING = 'Challengers & ITF';
 
 const MATCH_STATUSES = new Set([
@@ -480,14 +482,26 @@ export function startHasPassed(match, now) {
     return Date.parse(match.startsAtUtc) < clockNow(now);
 }
 
+export function msSinceStart(match, now) {
+    if (!hasStartsAt(match)) return null;
+    return clockNow(now) - Date.parse(match.startsAtUtc);
+}
+
+export function isWithinResultWait(match, now) {
+    const elapsed = msSinceStart(match, now);
+    return elapsed != null && elapsed >= 0 && elapsed < RESULT_WAIT_MS;
+}
+
 export function isEarlierTodayMatch(match, now, timeZone) {
     if (!match) return false;
     if (resolveMatchStatus(match) === 'Live' || match.isLive === true) return false;
     const today = localDateISO(clockNow(now), timeZone);
-    if (matchCalendarDay(match, timeZone) !== today) return false;
+    const sameDay = matchCalendarDay(match, timeZone) === today;
+    const recentStart = isWithinResultWait(match, now);
+    if (!sameDay && !recentStart) return false;
     const status = resolveMatchStatus(match);
     if (status === 'Finished' || status === 'Walkover' || status === 'Cancelled') {
-        return !hasStartsAt(match) || startHasPassed(match, now);
+        return !hasStartsAt(match) ? sameDay : startHasPassed(match, now);
     }
     return startHasPassed(match, now);
 }
@@ -510,13 +524,17 @@ export function presentMatch(match, timeZone, now) {
     if (status === 'Cancelled') {
         return { status, slot: 'Cancelled', slotKind: 'cancelled', detail: '', timeText: '' };
     }
-    if (status === 'Finished' && result) {
-        return { status, slot: 'Final', slotKind: 'final', detail: score, timeText: '' };
+    if (status === 'Finished') {
+        if (winnerIdOf(match)) {
+            return { status, slot: 'Final', slotKind: 'final', detail: score, timeText: '' };
+        }
+        return { status, slot: 'Final', slotKind: 'final', detail: RESULT_NOT_AVAILABLE, timeText: '' };
     }
-    if (!result && isEarlierLocalDay(match, now, timeZone)) {
+    const elapsed = msSinceStart(match, now);
+    if (elapsed != null && elapsed >= RESULT_WAIT_MS) {
         return { status, slot: 'No result yet', slotKind: 'noresult', detail: '', timeText: '' };
     }
-    if (!result && (status === 'Finished' || startHasPassed(match, now))) {
+    if (elapsed != null && elapsed >= 0 && !result) {
         return { status, slot: 'Awaiting score', slotKind: 'awaiting', detail: '', timeText: '' };
     }
     if (!timed) {
