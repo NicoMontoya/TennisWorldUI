@@ -60,7 +60,7 @@ describe('H2H muted heading and dates', () => {
             expect(block).toMatch(/--text-muted/);
             expect(block).not.toMatch(/opacity:\s*0\./);
         });
-        expect(stylesSrc).toMatch(/--text-muted:\s+#666670/);
-        expect(stylesSrc).toMatch(/--text-muted:\s+#848d97/);
+        expect(stylesSrc).toMatch(/--text-muted:\s+#8a8a96/);
+        expect(stylesSrc).toMatch(/--text-muted:\s+#484f58/);
     });
 });

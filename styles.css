@@ -16,7 +16,7 @@
     /* Text */
     --text-primary:   #141414;
     --text-secondary: #4a4a52;
-    --text-muted:     #666670;
+    --text-muted:     #8a8a96;
     --text-on-dark:   #e8e8e4;
     --text-on-dark-muted: rgba(232,232,228,0.55);
 
@@ -71,7 +71,7 @@
 
     --text-primary:   #e6edf3;
     --text-secondary: #8b949e;
-    --text-muted:     #848d97;
+    --text-muted:     #484f58;
     --text-on-dark:   #e6edf3;
     --text-on-dark-muted: rgba(230,237,243,0.5);
 
