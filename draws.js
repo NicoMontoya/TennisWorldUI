@@ -770,7 +770,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const rows = [];
         (rounds || []).forEach(r => (r.matches || []).forEach(m => {
             if (!TW.ProbBar.isEligible(m)) return;
-            const card = rootEl.querySelector(`.db-card[data-match-key="${m.matchKey}"]`);
+            const card = rootEl.querySelector(`.db-card[data-match-key="${escapeHtml(m.matchKey)}"]`);
             if (!card || card.querySelector('.db-prob-strip')) return;
             rows.push({ card, match: { ...m, tour: currentDrawTour } });
         }));
@@ -851,12 +851,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const bits = [shown.label];
             if (shown.score) bits.push(shown.score);
             if (shown.asOf) bits.push(shown.asOf);
-            center = `<span class="${cls}">${bits.join(' · ')}</span>`;
+            center = `<span class="${cls}">${escapeHtml(bits.join(' · '))}</span>`;
         } else if (isLive) {
             const setStr = m.setScores?.length ? formatSetScores(m.setScores) + ' ' : '';
-            center = `<span class="draw-badge draw-badge-live">● ${setStr || 'Live'}</span>`;
+            center = `<span class="draw-badge draw-badge-live">● ${escapeHtml(setStr || 'Live')}</span>`;
         } else if (m.setScores?.length) {
-            center = `<span class="draw-score-str">${m.setScores.join(' ')}</span>`;
+            center = `<span class="draw-score-str">${escapeHtml(m.setScores.join(' '))}</span>`;
         } else if (isDone) {
             center = `<span class="draw-score-str">—</span>`;
         } else if (isDelayed) {
@@ -866,15 +866,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function seedBadge(seed) {
-            return seed ? `<span class="draw-seed-pill">${seed}</span>` : '';
+            return seed ? `<span class="draw-seed-pill">${escapeHtml(seed)}</span>` : '';
         }
 
         function playerSpan(name, key, won, lost) {
             const cls = 'draw-pname' + (won ? ' draw-won' : lost ? ' draw-lost' : '');
+            const safeName = escapeHtml(name || '');
             const attrs = key
-                ? ` data-open-player data-player-key="${key}" data-name="${(name||'').replace(/"/g,'&quot;')}" data-tour="${currentDrawTour}" data-country=""`
+                ? ` data-open-player data-player-key="${escapeHtml(key)}" data-name="${safeName}" data-tour="${escapeHtml(currentDrawTour)}" data-country=""`
                 : '';
-            return `<span class="${cls}"${attrs}>${name || 'TBD'}</span>`;
+            return `<span class="${cls}"${attrs}>${name ? safeName : 'TBD'}</span>`;
         }
 
         const p1Lost = isDone && !p1Won;
