@@ -162,6 +162,44 @@ describe('shell rows follow the shared rule', () => {
         });
     }
 
+    it('shows Live once when a live match has no set score', () => {
+        const nine = new Date(NOW - 9 * 60 * 1000).toISOString();
+        const row = buildView({
+            data: {
+                mode: 'live',
+                now: NOW,
+                fetchedAt: nine,
+                statusAsOf: nine,
+                tourTimes: { ATP: nine, WTA: nine },
+                stale: false,
+                error: null,
+                neverHadData: false,
+                callsNetwork: true,
+                tournaments: [{ id: 't1', tour: 'ATP', name: 'Open', tier: 'ATP', tierClass: 'tour', surface: 'hard', startDate: '2026-12-24', endDate: '2026-12-24' }],
+                matches: [{
+                    id: 'm1', tournamentId: 't1', roundId: 12, roundName: 'Final',
+                    player1Id: 'p1', player2Id: 'p2', player1Seed: '', player2Seed: '',
+                    startsAtUtc: '2026-12-24T14:00:00.000Z', date: '2026-12-24',
+                    isLive: true, winnerId: null, finished: false, setScores: [], status: 'Live',
+                }],
+                players: [
+                    { id: 'p1', name: 'Ada', tour: 'ATP' },
+                    { id: 'p2', name: 'Bea', tour: 'ATP' },
+                ],
+                meetings: [],
+                gates: [],
+            },
+            route: parseLocation('/today', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        }).today.groups[0].rows[0];
+        expect(row.slot).toBe('Live');
+        expect(row.detail).toBe('');
+        expect(row.liveLabel).toBe('Live, Ada vs Bea');
+        expect(row.liveLabel.endsWith(',')).toBe(false);
+    });
+
     it('shows Live at 9 minutes and Last score at 11 minutes', () => {
         const nine = new Date(NOW - 9 * 60 * 1000).toISOString();
         const eleven = new Date(NOW - 11 * 60 * 1000).toISOString();

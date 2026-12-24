@@ -179,11 +179,15 @@ function matchRow(match, tournament, players, route, now, timeZone, updateAt) {
     const liveScore = scoreLine(match);
     let liveLabel = '';
     if (shown && shown.kind === 'live') {
-        liveLabel = `Live, ${side1.name} vs ${side2.name}, ${liveScore}`;
+        liveLabel = liveScore
+            ? `Live, ${side1.name} vs ${side2.name}, ${liveScore}`
+            : `Live, ${side1.name} vs ${side2.name}`;
     } else if (shown && shown.kind === 'last' && age) {
         liveLabel = age.lastScoreAria(side1.name, side2.name, shown.score, updateAt, timeZone);
     } else if (face.status === 'Live' && (!shown || shown.kind === 'other')) {
-        liveLabel = `Live, ${side1.name} vs ${side2.name}, ${liveScore}`;
+        liveLabel = liveScore
+            ? `Live, ${side1.name} vs ${side2.name}, ${liveScore}`
+            : `Live, ${side1.name} vs ${side2.name}`;
     }
     return {
         id: match.id,
@@ -203,7 +207,9 @@ function matchRow(match, tournament, players, route, now, timeZone, updateAt) {
         asOfLine: shown && shown.asOf ? shown.asOf : '',
         slot: shown && shown.kind !== 'other' ? shown.label : face.slot,
         slotKind: shown && shown.live ? 'live' : (shown && shown.kind !== 'other' ? 'last' : face.slotKind),
-        detail: shown && shown.kind !== 'other' ? (shown.score || shown.label) : face.detail,
+        detail: shown && shown.kind === 'live'
+            ? shown.score
+            : (shown && shown.kind !== 'other' ? (shown.score || shown.label) : face.detail),
         picksLocked: !timed,
         startLabel: local ? local.label : tba,
         surface: tournament.surface,
