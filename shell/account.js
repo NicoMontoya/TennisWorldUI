@@ -275,8 +275,15 @@ function renderOpen(host, model) {
         host.appendChild(el('p', 's1-error', model.loadError));
         return;
     }
+    if (model.openNotice) {
+        const notice = el('p', 's1-note', model.openNotice);
+        notice.setAttribute('role', 'status');
+        host.appendChild(notice);
+    }
     if (!model.groups || !model.groups.length) {
-        host.appendChild(el('p', 's1-empty', model.emptyOpen || PICKS_COPY.emptyOpen));
+        if (!model.openNotice) {
+            host.appendChild(el('p', 's1-empty', model.emptyOpen || PICKS_COPY.emptyOpen));
+        }
         return;
     }
     (model.groups || []).forEach((group) => {
@@ -382,6 +389,12 @@ function renderBoard(host, model) {
     if (model.loading) return;
     if (model.loadError) {
         host.appendChild(el('p', 's1-error', model.loadError));
+        return;
+    }
+    if (board.notice) {
+        const notice = el('p', 's1-note', board.notice);
+        notice.setAttribute('role', 'status');
+        host.appendChild(notice);
         return;
     }
     if (!board.rows || !board.rows.length) {

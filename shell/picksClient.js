@@ -1,12 +1,13 @@
 // Same-origin JSON for member picks. Credentials travel as the session cookie.
-// The body of a save is only matchKey and playerKey.
+// The body of a save is matchKey, playerKey, and tour.
 
-import { readLeaderboardPayload, readMinePayload, readOpenPayload } from './picks.js';
+import { readLeaderboardPayload, readMinePayload, readOpenPayload, readPausedTours } from './picks.js';
 
-export function pickRequestBody(matchKey, playerKey) {
+export function pickRequestBody(matchKey, playerKey, tour) {
     return {
         matchKey: typeof matchKey === 'string' ? matchKey : '',
         playerKey: typeof playerKey === 'string' ? playerKey : '',
+        tour: tour === 'WTA' ? 'WTA' : tour === 'ATP' ? 'ATP' : '',
     };
 }
 
@@ -24,9 +25,8 @@ async function readResponse(response) {
     } catch {
         json = null;
     }
-    const data = json && typeof json === 'object' && Object.prototype.hasOwnProperty.call(json, 'data')
-        ? json.data
-        : json;
+    const wrapped = json && typeof json === 'object' && Object.prototype.hasOwnProperty.call(json, 'data');
+    const data = wrapped ? json.data : json;
     const retryAfter = response.headers && typeof response.headers.get === 'function'
         ? response.headers.get('Retry-After')
         : null;
@@ -36,6 +36,8 @@ async function readResponse(response) {
         data,
         retryAfter,
         network: false,
+        code: json && typeof json.code === 'string' ? json.code : '',
+        countingPaused: Boolean(json && typeof json === 'object' && json.countingPaused === true),
     };
 }
 
@@ -45,7 +47,7 @@ async function request(path, options, deps) {
         const response = await fetchImpl(path, options);
         return readResponse(response);
     } catch {
-        return { ok: false, status: 0, data: null, retryAfter: null, network: true };
+        return { ok: false, status: 0, data: null, retryAfter: null, network: true, code: '', countingPaused: false };
     }
 }
 
@@ -76,8 +78,8 @@ export function loadLeaderboard(deps) {
     }, deps);
 }
 
-export function savePick(matchKey, playerKey, deps) {
-    const body = pickRequestBody(matchKey, playerKey);
+export function savePick(matchKey, playerKey, tour, deps) {
+    const body = pickRequestBody(matchKey, playerKey, tour);
     return request('/api/picks', {
         method: 'POST',
         credentials: 'include',
@@ -108,8 +110,10 @@ export async function loadMemberPicks(deps) {
         state: {
             phase: 'ready',
             open: readOpenPayload(openResult.data),
+            pausedTours: readPausedTours(openResult.data),
             mine: readMinePayload(mineResult.data),
             board: readLeaderboardPayload(boardResult.data),
+            countingPaused: boardResult.countingPaused === true,
             errors: {},
         },
     };

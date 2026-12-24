@@ -153,13 +153,14 @@ describe('picks contract matches the API payloads', () => {
         ].sort());
     });
 
-    it('posts only matchKey and playerKey', async () => {
-        expect(pickRequestBody('atp-finals-sf1', 'sinner')).toEqual({
+    it('posts matchKey, playerKey, and tour', async () => {
+        expect(pickRequestBody('atp-finals-sf1', 'sinner', 'ATP')).toEqual({
             matchKey: 'atp-finals-sf1',
             playerKey: 'sinner',
+            tour: 'ATP',
         });
         const calls = [];
-        await savePick('atp-finals-sf1', 'sinner', {
+        await savePick('atp-finals-sf1', 'sinner', 'ATP', {
             fetch: async (url, opts) => {
                 calls.push({ url, opts });
                 return new Response(JSON.stringify({ ok: true, data: PICKS_API_FIXTURES.save }), {
@@ -173,8 +174,8 @@ describe('picks contract matches the API payloads', () => {
         expect(calls[0].opts.credentials).toBe('include');
         expect(calls[0].opts.headers['Content-Type']).toBe('application/json');
         expect(calls[0].opts.headers.Authorization).toBeUndefined();
-        expect(JSON.parse(calls[0].opts.body)).toEqual({ matchKey: 'atp-finals-sf1', playerKey: 'sinner' });
-        expect(Object.keys(JSON.parse(calls[0].opts.body)).sort()).toEqual(['matchKey', 'playerKey']);
+        expect(JSON.parse(calls[0].opts.body)).toEqual({ matchKey: 'atp-finals-sf1', playerKey: 'sinner', tour: 'ATP' });
+        expect(Object.keys(JSON.parse(calls[0].opts.body)).sort()).toEqual(['matchKey', 'playerKey', 'tour']);
     });
 
     it('loads the three member reads and stops on 401 and 403', async () => {
@@ -284,7 +285,7 @@ describe('lock copy and void reasons', () => {
 describe('optimistic pick, revert, and 409', () => {
     it('fills the pick, ignores a second tap, and reverts on a save error', () => {
         const tapped = reducePicks(ready([openMatch()]), { type: 'tap', matchKey: 'm1', playerKey: 'sinner' });
-        expect(tapped.request).toEqual({ matchKey: 'm1', playerKey: 'sinner', generation: 1 });
+        expect(tapped.request).toEqual({ matchKey: 'm1', playerKey: 'sinner', generation: 1, tour: 'ATP' });
         expect(tapped.state.open[0].pick).toBe('sinner');
         const again = reducePicks(tapped.state, { type: 'tap', matchKey: 'm1', playerKey: 'sinner' });
         expect(again.request).toBeNull();
@@ -508,10 +509,10 @@ describe('picks segment stays on back', () => {
     });
 });
 
-describe('service worker tw-v57', () => {
+describe('service worker tw-v58', () => {
     it('never caches /api/picks or /api/leaderboard', () => {
         const sw = read('sw.js');
-        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v57'/);
+        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
         expect(sw).toMatch(/pathname === '\/api\/picks' \|\| pathname\.startsWith\('\/api\/picks\/'\)/);
         expect(sw).toMatch(/pathname === '\/api\/leaderboard' \|\| pathname\.startsWith\('\/api\/leaderboard\/'\)/);
         expect(sw).toMatch(/if \(isPrivateApi\(url\.pathname\)\)/);

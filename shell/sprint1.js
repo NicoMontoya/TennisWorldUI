@@ -758,7 +758,7 @@ function submitPick(matchKey, playerKey) {
     paint();
     if (!next.request || account.sampleSession || !shouldFetchPicks(account)) return;
     const pending = next.request;
-    savePick(pending.matchKey, pending.playerKey).then((result) => {
+    savePick(pending.matchKey, pending.playerKey, pending.tour).then((result) => {
         const reduced = reducePicks(livePicks, actionFromSave(pending, result));
         if (reduced.state.auth === 'signed-out') {
             liveAccount = blankAccount('signed-out');
