@@ -82,8 +82,8 @@ describe('Time Machine weekly rankings', () => {
 });
 
 describe('service worker', () => {
-    it('precaches home.js and the history client on tw-v58', () => {
-        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
+    it('precaches home.js and the history client on tw-v60', () => {
+        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v60'/);
         expect(swSrc).toMatch(/'\/home\.js'/);
         expect(swSrc).toMatch(/'\/rankings-history\.js'/);
         expect(swSrc).toMatch(/'\/player\.js'/);

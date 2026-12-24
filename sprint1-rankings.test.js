@@ -327,7 +327,7 @@ describe('rankings shell boundaries', () => {
         expect(feed).not.toMatch(/\/api\/standings/);
         expect(view).toMatch(/presentStandings/);
         expect(read('./shell/router.js')).toMatch(/path.endsWith\('\/rankings'\)/);
-        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
+        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v60'/);
         expect(read('./styles.css')).toMatch(/--text-muted:\s*#666670/);
         expect(read('./styles.css')).toMatch(/--text-muted:\s*#848d97/);
         expect(read('./shell/sprint1.css')).toMatch(/\.s1-rankings-date\s*\{[^}]*margin:\s*0 0 16px/);
