@@ -8,6 +8,7 @@
     'use strict';
 
     const LIVE_MS = 10 * 60 * 1000;
+    const FUTURE_SKEW_MS = 5 * 60 * 1000;
     const LAST_SCORE_HOLD_MS = 12 * 60 * 60 * 1000;
     const RECHECK_MS = 30 * 1000;
     const NO_UPDATE_TEXT = "Scores haven't been updated yet.";
@@ -43,7 +44,9 @@
     function isFresh(updateAt, now) {
         const t = parseTime(updateAt);
         if (t == null) return false;
-        return (clockMs(now) - t) <= LIVE_MS;
+        const age = clockMs(now) - t;
+        if (age < -FUTURE_SKEW_MS) return false;
+        return age <= LIVE_MS;
     }
 
     function statusText(match) {
@@ -167,6 +170,7 @@
 
     const api = {
         LIVE_MS: LIVE_MS,
+        FUTURE_SKEW_MS: FUTURE_SKEW_MS,
         LAST_SCORE_HOLD_MS: LAST_SCORE_HOLD_MS,
         RECHECK_MS: RECHECK_MS,
         NO_UPDATE_TEXT: NO_UPDATE_TEXT,

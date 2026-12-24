@@ -26,6 +26,20 @@ function liveMatch(extra = {}) {
 }
 
 describe('shared live score age rule', () => {
+    it('treats an update more than 5 minutes ahead as not fresh', () => {
+        const oneAhead = new Date(NOW + 60 * 1000).toISOString();
+        const sixAhead = new Date(NOW + 6 * 60 * 1000).toISOString();
+        const threeDays = new Date(NOW + 3 * 24 * 60 * 60 * 1000).toISOString();
+        const tenOld = new Date(NOW - 10 * 60 * 1000).toISOString();
+        expect(ScoreAge.isFresh(oneAhead, NOW)).toBe(true);
+        expect(ScoreAge.displayFor(liveMatch(), oneAhead, NOW, ZONE).label).toBe('Live');
+        expect(ScoreAge.isFresh(sixAhead, NOW)).toBe(false);
+        expect(ScoreAge.displayFor(liveMatch(), sixAhead, NOW, ZONE).label).toBe('Last score');
+        expect(ScoreAge.isFresh(threeDays, NOW)).toBe(false);
+        expect(ScoreAge.isFresh(tenOld, NOW)).toBe(true);
+        expect(ScoreAge.displayFor(liveMatch(), tenOld, NOW, ZONE).label).toBe('Live');
+    });
+
     it('marks 9 minutes as Live and 11 minutes as Last score', () => {
         const nine = new Date(NOW - 9 * 60 * 1000).toISOString();
         const eleven = new Date(NOW - 11 * 60 * 1000).toISOString();
