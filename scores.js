@@ -1218,6 +1218,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 categoryFilter = null;
                 paintHeader(null);
                 renderFlatList([]);
+                syncStaleLiveView();
                 return;
             }
 
@@ -1230,6 +1231,7 @@ document.addEventListener('DOMContentLoaded', () => {
             categoryFilter = resolveCategory(merged);
             paintHeader(data.tournament);
             renderFlatList(merged);
+            syncStaleLiveView();
             ensureLiveEngine(merged, !!(opts && opts.explicit));
 
         } catch (err) {
