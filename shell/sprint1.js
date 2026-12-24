@@ -666,7 +666,8 @@ function renderPlayer(host, model) {
 
 function rankingFlag(country) {
     if (!country || typeof globalThis.flag !== 'function') return '';
-    return globalThis.flag(country);
+    const mark = globalThis.flag(country);
+    return mark && mark !== '🏳' ? mark : '';
 }
 
 function renderRankings(host, model) {
@@ -722,7 +723,8 @@ function renderRankings(host, model) {
         }
         line.appendChild(link('s1-hit s1-rank-link', row.name, row.href, 'view'));
         name.appendChild(line);
-        if (row.country) name.appendChild(el('span', 's1-note s1-rank-country', row.country));
+        const countryLabel = row.countryLabel || row.country;
+        if (countryLabel) name.appendChild(el('span', 's1-note s1-rank-country', countryLabel));
         tr.appendChild(name);
         tr.appendChild(el('td', 'num', row.points));
         body.appendChild(tr);

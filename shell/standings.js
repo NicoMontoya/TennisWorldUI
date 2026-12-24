@@ -12,6 +12,17 @@ export const RANKINGS_SKIP = 'Skip rankings list';
 const TOURS = new Set(['ATP', 'WTA']);
 const BAD_TEXT = /^(null|undefined|nan)$/i;
 const UNKNOWN_PLAYER = /^unknown player$/i;
+const COUNTRY_LABELS = {
+    'Korea, Rep.': 'South Korea',
+    'FYR Macedonia': 'North Macedonia',
+    "Cote d'Ivoire": "Côte d'Ivoire",
+};
+
+export function displayCountry(country) {
+    const stored = textField(country);
+    if (!stored) return '';
+    return COUNTRY_LABELS[stored] || stored;
+}
 
 export function standingsTour(value) {
     return value === 'WTA' ? 'WTA' : 'ATP';
@@ -166,6 +177,7 @@ export function presentStandings(snapshot, route, hrefForPlayer) {
         rank: row.rank,
         name: row.name,
         country: row.country,
+        countryLabel: displayCountry(row.country),
         points: row.points,
         href: typeof hrefForPlayer === 'function' ? hrefForPlayer(row.id) : '',
     }));

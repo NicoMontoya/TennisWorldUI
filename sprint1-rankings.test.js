@@ -175,6 +175,7 @@ describe('standings payload', () => {
         expect(view.rankingDate).toBe('Rankings of Dec 21, 2026');
         expect(view.rows[0].points).toBe('10,350');
         expect(view.rows[0].country).toBe('Italy');
+        expect(view.rows[0].countryLabel).toBe('Italy');
         expect(view.rows[0].rank).toBe('1');
     });
 

@@ -563,6 +563,7 @@ function rankingsModel(data, route, players) {
             rank: displayField(player.rank),
             name: displayField(player.name),
             country: displayField(player.country),
+            countryLabel: displayField(player.country),
             points: '',
             href: playerSide(player, '', route).href,
         }));

@@ -157,10 +157,23 @@ const COUNTRY_FLAGS = {
     'Finland':'🇫🇮','Israel':'🇮🇱','Mongolia':'🇲🇳','Taiwan':'🇹🇼',
     'Thailand':'🇹🇭','India':'🇮🇳','Slovenia':'🇸🇮','Bosnia':'🇧🇦',
     'Latvia':'🇱🇻','Lithuania':'🇱🇹','Estonia':'🇪🇪','Georgia':'🇬🇪',
+    'Algeria':'🇩🇿','Andorra':'🇦🇩','Armenia':'🇦🇲','Belarus':'🇧🇾',
+    'Bolivia':'🇧🇴','Bosnia and Herzegovina':'🇧🇦','Burundi':'🇧🇮',
+    'Costa Rica':'🇨🇷',"Cote d'Ivoire":'🇨🇮','Cyprus':'🇨🇾',
+    'Dominican Republic':'🇩🇴','Ecuador':'🇪🇨','Egypt':'🇪🇬',
+    'FYR Macedonia':'🇲🇰','Hong Kong':'🇭🇰','Indonesia':'🇮🇩',
+    'Iran':'🇮🇷','Ireland':'🇮🇪','Jamaica':'🇯🇲','Jordan':'🇯🇴',
+    'Kenya':'🇰🇪','Korea, Rep.':'🇰🇷','Lebanon':'🇱🇧',
+    'Liechtenstein':'🇱🇮','Luxembourg':'🇱🇺','Malaysia':'🇲🇾',
+    'Malta':'🇲🇹','Mexico':'🇲🇽','Moldova':'🇲🇩','Monaco':'🇲🇨',
+    'Montenegro':'🇲🇪','Morocco':'🇲🇦','New Zealand':'🇳🇿',
+    'Pakistan':'🇵🇰','Paraguay':'🇵🇾','Peru':'🇵🇪','Philippines':'🇵🇭',
+    'Senegal':'🇸🇳','Syria':'🇸🇾','Turkey':'🇹🇷','Uruguay':'🇺🇾',
+    'Uzbekistan':'🇺🇿','Venezuela':'🇻🇪',
 };
 
 function flag(country) {
-    return COUNTRY_FLAGS[country] || '🏳';
+    return COUNTRY_FLAGS[country] || '';
 }
 
 // Escape user-controlled strings before interpolating into HTML.
