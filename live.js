@@ -203,7 +203,7 @@ const LiveEngine = (() => {
 })();
 
 document.addEventListener('DOMContentLoaded', () => {
-    LiveEngine.start();
+    if (document.documentElement.getAttribute('data-live-manual') !== '1') LiveEngine.start();
 
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
