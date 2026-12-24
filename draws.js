@@ -654,8 +654,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 // Win-probability strips on upcoming tree matches (official mode
-                // only — pick-mode stays clean; the model already drives auto-fill).
-                // Additive + try/catch-isolated like all prob UI.
+                // only — pick-mode stays clean). Hidden while the shared model
+                // display switch is off, so no strip, tooltip, or aria-label.
                 if (mode !== 'picks') decorateTreeProbStrips(el, drawToRender);
             } catch (e) {
                 console.error('[DrawBracket error]', e);
@@ -739,10 +739,8 @@ document.addEventListener('DOMContentLoaded', () => {
         wrapEl.innerHTML = html;
 
         // ── Win-probability bars (ADDITIVE, post-primary-render) ──────────────
-        // The string template above is rendered untouched. We now walk the
-        // already-rendered rows in emit order and append an isolated prob-bar
-        // container to each known-player, not-finished match. Failures (incl.
-        // /api/predict unreachable) render nothing — draws look identical.
+        // Hidden while the shared model display switch is off: no host, no
+        // replacement text, and no /api/predict request.
         mountDrawProbBars(wrapEl, orderedMatches);
     }
 
@@ -752,7 +750,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // percentages + drivers + disclaimer in the tooltip and aria-label.
     // Additive only — skips cards that already have a strip, renders nothing on
     // fetch failure, and never touches finished/TBD matches (isEligible guards).
+    function modelWinDisplayOn() {
+        return typeof TW !== 'undefined'
+            && TW.ModelWinDisplay
+            && typeof TW.ModelWinDisplay.isEnabled === 'function'
+            && TW.ModelWinDisplay.isEnabled() === true;
+    }
+
     function decorateTreeProbStrips(rootEl, rounds) {
+        if (!modelWinDisplayOn()) return;
         if (typeof TW === 'undefined' || !TW.ProbBar || !TW.ProbBar.fetchPrediction) return;
         const rows = [];
         (rounds || []).forEach(r => (r.matches || []).forEach(m => {
@@ -778,12 +784,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     strip.className = 'db-prob-strip';
                     strip.setAttribute('role', 'img');
                     strip.setAttribute('aria-label',
-                        `Win probability — ${match.player1Name} ${pctA} percent, ${match.player2Name} ${pctB} percent. For entertainment purposes.`);
+                        'Win probability — ' + match.player1Name + ' ' + pctA + ' percent, ' + match.player2Name + ' ' + pctB + ' percent. For entertainment purposes.');
                     const drivers = Array.isArray(pred.drivers) && pred.drivers.length
                         ? ' — ' + pred.drivers[0] : '';
-                    strip.title = `${match.player1Name} ${pctA}% · ${match.player2Name} ${pctB}%${drivers} — For entertainment purposes`;
-                    strip.innerHTML = `<span class="db-prob-strip-a" style="width:${pctA}%"></span>` +
-                                      `<span class="db-prob-strip-b" style="width:${pctB}%"></span>`;
+                    strip.title = match.player1Name + ' ' + pctA + '% · ' + match.player2Name + ' ' + pctB + '%' + drivers + ' — For entertainment purposes';
+                    const stripA = document.createElement('span');
+                    stripA.className = 'db-prob-strip-a';
+                    stripA.style.width = pctA + '%';
+                    const stripB = document.createElement('span');
+                    stripB.className = 'db-prob-strip-b';
+                    stripB.style.width = pctB + '%';
+                    strip.appendChild(stripA);
+                    strip.appendChild(stripB);
                     card.appendChild(strip);
                 } catch (_) { /* graceful absence */ }
             }
@@ -793,6 +805,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Appends prob bars to rendered draw rows without interleaving templates.
     function mountDrawProbBars(wrapEl, orderedMatches) {
+        if (!modelWinDisplayOn()) return;
         if (typeof TW === 'undefined' || !TW.ProbBar) return;
         const rowEls = wrapEl.querySelectorAll('.draw-row-flat');
         if (!rowEls.length) return;
