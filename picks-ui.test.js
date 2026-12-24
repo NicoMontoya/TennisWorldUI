@@ -304,15 +304,16 @@ describe('optimistic pick, revert, and 409', () => {
         expect(limited.state.errors.m1).toBe('Too many changes. Try again in 12s.');
 
         const signedOut = reducePicks(tapped.state, actionFromSave(tapped.request, { ok: false, status: 401 }));
-        expect(signedOut.state.auth).toBe('');
-        expect(signedOut.state.open[0].pick).toBeNull();
-        expect(signedOut.state.open[0].locked).toBe(false);
-        expect(signedOut.state.errors.m1).toBe('Sign in to save your pick.');
+        expect(signedOut.state.auth).toBe('signed-out');
+        expect(signedOut.state.open).toEqual([]);
+        expect(signedOut.state.mine).toEqual([]);
+        expect(signedOut.state.board).toEqual([]);
+        expect(signedOut.state.signedOutAfterSave).toBe(true);
         const guest = reducePicks(tapped.state, actionFromSave(tapped.request, { ok: false, status: 403 }));
         expect(guest.state.auth).toBe('guest');
     });
 
-    it('flips a 409 into a locked card and keeps the pick', () => {
+    it('flips a 409 into a locked card and goes back to the saved pick', () => {
         const tapped = reducePicks(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz' })]), {
             type: 'tap',
             matchKey: 'm1',
@@ -320,7 +321,8 @@ describe('optimistic pick, revert, and 409', () => {
         });
         const locked = reducePicks(tapped.state, actionFromSave(tapped.request, { ok: false, status: 409 }));
         expect(locked.state.open[0].locked).toBe(true);
-        expect(locked.state.open[0].pick).toBe('sinner');
+        expect(locked.state.open[0].pick).toBe('alcaraz');
+        expect(locked.state.open[0].savedPick).toBe('alcaraz');
         expect(locked.state.errors.m1).toBe('That match is locked.');
         expect(lockLabel(locked.state.open[0], Date.parse('2026-11-21T12:00:00.000Z'), 'UTC')).toBe('Locked');
 
@@ -336,7 +338,15 @@ describe('optimistic pick, revert, and 409', () => {
         expect(host.textContent).toContain('Jannik Sinner');
         const picked = walk(host).find((node) => node.getAttribute && node.getAttribute('aria-pressed') === 'true');
         expect(picked.disabled).toBe(true);
-        expect(picked.getAttribute('aria-label')).toBe('Locked, Jannik Sinner');
+        expect(picked.getAttribute('aria-label')).toBe('Locked, Carlos Alcaraz');
+    });
+
+    it('shows no pick when the first save is refused as locked', () => {
+        const tapped = reducePicks(ready([openMatch()]), { type: 'tap', matchKey: 'm1', playerKey: 'sinner' });
+        const locked = reducePicks(tapped.state, actionFromSave(tapped.request, { ok: false, status: 409, code: 'locked' }));
+        expect(locked.state.open[0].locked).toBe(true);
+        expect(locked.state.open[0].pick).toBeNull();
+        expect(locked.state.mine).toEqual([]);
     });
 
     it('renders names with textContent and aria-label attributes', () => {

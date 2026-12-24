@@ -636,7 +636,7 @@ describe('save errors choose copy by code', () => {
             error: serverError,
         });
         expect(locked.state.open[0].locked).toBe(true);
-        expect(locked.state.open[0].pick).toBe('sinner');
+        expect(locked.state.open[0].pick).toBe('alcaraz');
         expect(locked.state.errors['atp-1']).toBe('That match is locked.');
         expect(locked.state.errors['atp-1']).not.toContain(serverError);
 
@@ -736,33 +736,58 @@ describe('save errors choose copy by code', () => {
         }
     });
 
-    it('shows Sign in to save your pick only when the save request returns 401', async () => {
+    it('clears picks after a save returns 401 and shows the signed-out Picks line', async () => {
         const saved = await savePick('atp-1', 'sinner', 'ATP', {
             fetch: async () => jsonResponse({ ok: false, error: 'Sign in' }, 401),
         });
         expect(saved.status).toBe(401);
-        const failed = failSave(ready({ open: [atpMatch()] }), saved);
-        expect(failed.state.auth).toBe('');
-        expect(failed.state.open[0].locked).toBe(false);
-        expect(failed.state.open[0].pick).toBe('alcaraz');
-        expect(failed.state.errors['atp-1']).toBe('Sign in to save your pick.');
-        const { host } = render(failed.state, 'open');
-        expect(host.textContent).toContain('Sign in to save your pick.');
-        expect(host.textContent).not.toContain("You're signed out");
-        const button = walk(host).find((node) => node.getAttribute && node.getAttribute('data-player-key') === 'sinner');
-        expect(button.disabled).toBe(false);
+        const loaded = ready({
+            open: [atpMatch({ player1Name: 'Jannik Sinner', pick: 'sinner', savedPick: 'sinner' })],
+            mine: readMinePayload(PICKS_API_FIXTURES.mine),
+            board: readLeaderboardPayload([
+                { rank: 1, displayName: 'Ada Lovelace', points: 4, graded: 5, isMe: true },
+            ]),
+        });
+        const tapped = reducePicks(loaded, { type: 'tap', matchKey: 'atp-1', playerKey: 'alcaraz' });
+        const failed = reducePicks(tapped.state, actionFromSave(tapped.request, saved));
+        expect(failed.state.auth).toBe('signed-out');
+        expect(failed.state.signedOutAfterSave).toBe(true);
+        expect(failed.state.open).toEqual([]);
+        expect(failed.state.mine).toEqual([]);
+        expect(failed.state.board).toEqual([]);
 
-        const loaded = await loadMemberPicks({
+        ['open', 'mine', 'leaders'].forEach((segment) => {
+            const host = mount();
+            renderPicks(host, {
+                status: 'signed-out',
+                signedOutAfterSave: true,
+                segment,
+                ...presentPicks(failed.state, { segment, now: NOW, timeZone: 'UTC' }),
+            });
+            expect(host.textContent).toContain("You're signed out. Sign in to save your pick.");
+            expect(host.textContent).toContain('Sign in');
+            expect(host.textContent).not.toContain('Jannik Sinner');
+            expect(host.textContent).not.toContain('Carlos Alcaraz');
+            expect(host.textContent).not.toContain('Ada Lovelace');
+            const link = walk(host).find((node) => node.tagName === 'A' && node.textContent === 'Sign in');
+            expect(link.getAttribute('href') || link.href).toBe('/me');
+        });
+
+        const pageLoad = await loadMemberPicks({
             fetch: async (url) => new Response(JSON.stringify({ ok: false, error: 'Sign in' }), {
                 status: url === '/api/picks/open' ? 401 : 200,
             }),
         });
-        expect(loaded.auth).toBe('signed-out');
-        expect(loaded.state).toBeNull();
+        expect(pageLoad.auth).toBe('signed-out');
+        expect(pageLoad.state).toBeNull();
         const closed = mount();
         renderPicks(closed, { status: 'signed-out' });
-        expect(closed.textContent).not.toContain('Sign in to save your pick.');
-        expect(closed.textContent).not.toContain("You're signed out");
+        expect(closed.textContent).toContain('Have an invite?');
+        expect(closed.textContent).not.toContain("You're signed out. Sign in to save your pick.");
+        expect(readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8'))
+            .toContain('picksSignedOutAfterSave');
+        expect(readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8'))
+            .toMatch(/liveAccount\.status !== 'member' \|\| picksSignedOutAfterSave/);
     });
 
     it('keeps the normal save-failed text for a 503 with no schedule_old code', async () => {

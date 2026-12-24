@@ -520,10 +520,19 @@ export function reducePicks(state, action) {
     }
 
     if (action.type === 'fail') {
+        if (action.status === 401) {
+            return {
+                state: {
+                    ...idleBoard(),
+                    auth: 'signed-out',
+                    signedOutAfterSave: true,
+                },
+                request: null,
+            };
+        }
         if (isLockedSave(action.status, action.code)) {
             errors[match.matchKey] = PICKS_COPY.lockedError;
-            const playerKey = action.generation === match.generation ? (action.playerKey || match.pick) : match.pick;
-            const nextMatch = { ...match, pick: playerKey, savedPick: playerKey, locked: true };
+            const nextMatch = { ...match, pick: match.savedPick || null, locked: true };
             return {
                 state: { ...base, errors, open: replaceMatch(open, match.matchKey, () => nextMatch) },
                 request: null,
@@ -533,8 +542,7 @@ export function reducePicks(state, action) {
             return { state: base, request: null };
         }
         const auth = action.status === 403 ? 'guest' : '';
-        if (action.status === 401) errors[match.matchKey] = PICKS_COPY.signInSave;
-        else if (action.status === 429) errors[match.matchKey] = rateLimitMessage(action.retryAfter);
+        if (action.status === 429) errors[match.matchKey] = rateLimitMessage(action.retryAfter);
         else if (!auth) errors[match.matchKey] = saveFailureCopy(action.status, action.code) || PICKS_COPY.saveError;
         else delete errors[match.matchKey];
         return {

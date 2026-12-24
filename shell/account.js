@@ -462,6 +462,17 @@ export function renderPicks(host, model) {
         else renderOpen(host, state);
         return;
     }
+    if (state.signedOutAfterSave) {
+        const card = el('section', 's1-account s1-teaser');
+        card.appendChild(el('p', 's1-teaser', "You're signed out. Sign in to save your pick."));
+        const link = el('a', 's1-pick s1-hit', 'Sign in');
+        link.href = '/me';
+        link.setAttribute('href', '/me');
+        link.setAttribute('data-nav', 'view');
+        card.appendChild(link);
+        host.appendChild(card);
+        return;
+    }
     const card = el('section', 's1-account s1-teaser');
     card.appendChild(el('p', 's1-teaser', GATE_COPY.teaser));
     const link = el('a', 's1-pick s1-hit', GATE_COPY.haveInvite);
