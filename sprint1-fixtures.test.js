@@ -417,6 +417,61 @@ describe('live feed errors, as-of time, and text safety', () => {
             expect(src).not.toMatch(/localStorage|sessionStorage/);
         });
         expect(read('./shell/liveFeed.js')).not.toMatch(/\/api\/(?!fixtures|livescore)/);
+        const shared = normalizeFixtures([
+            row({
+                id: 'm-atp-shared',
+                tournamentKey: '100',
+                tournamentName: 'ATP Shared',
+                eventType: 'ATP',
+                tier: 'tour',
+                date: '2026-11-15',
+                startsAtUtc: '2026-11-15T16:00:00.000Z',
+                round: 'Final',
+                roundId: 12,
+                p1: '47275',
+                p1Name: 'ATP Shared',
+                p2: '1',
+                p2Name: 'Other ATP',
+            }),
+            row({
+                id: 'm-wta-shared',
+                tournamentKey: '200',
+                tournamentName: 'WTA Shared',
+                eventType: 'WTA',
+                tier: 'tour',
+                date: '2026-11-15',
+                startsAtUtc: '2026-11-15T17:00:00.000Z',
+                round: 'Final',
+                roundId: 12,
+                p1: '47275',
+                p1Name: 'WTA Shared',
+                p2: '2',
+                p2Name: 'Other WTA',
+            }),
+        ], []);
+        expect(shared.players.filter((player) => player.id === '47275').map((player) => player.tour).sort()).toEqual(['ATP', 'WTA']);
+        const atpView = buildView({
+            data: {
+                mode: 'live', now: NOW, fetchedAt: null, stale: false, error: null, neverHadData: false, callsNetwork: true, gates: [],
+                ...shared,
+            },
+            route: parseLocation('/p/atp/47275', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const wtaView = buildView({
+            data: {
+                mode: 'live', now: NOW, fetchedAt: null, stale: false, error: null, neverHadData: false, callsNetwork: true, gates: [],
+                ...shared,
+            },
+            route: parseLocation('/p/wta/47275', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(atpView.player.name).toBe('ATP Shared');
+        expect(wtaView.player.name).toBe('WTA Shared');
         expect(read('./shell/dataSource.js')).not.toMatch(/quota|paid feed/i);
         expect(read('./shell/sprint1.js')).not.toMatch(/No sample|quota|paid feed/i);
         expect(read('./shell/viewModel.js')).not.toMatch(/No sample|quota|paid feed/i);

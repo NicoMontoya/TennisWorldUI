@@ -1,5 +1,5 @@
 // Path and query routing for the Sprint 1 preview.
-// Pretty paths (/today, /t/:id, /p/:id, /matchup/:pair) on the preview server.
+// Pretty paths (/today, /t/:tour/:id, /p/:tour/:id, /matchup/:pair) on the preview server.
 // sprint1.html?view= keeps the same screens on a static file server.
 
 import { matchupPath, parseMatchupPath, sortPair } from './matchup.js';
@@ -12,6 +12,7 @@ const SEGMENTS = new Set(['past', 'now', 'upnext']);
 const BOARDS = new Set(['open', 'mine', 'leaders']);
 const TABS = new Set(['matches', 'draw', 'results']);
 const STATES = new Set(['ready', 'empty', 'error', 'stale']);
+const PATH_TOURS = new Set(['atp', 'wta']);
 
 export function safeId(value) {
     const text = String(value == null ? '' : value);
@@ -23,10 +24,82 @@ export function parseTour(value) {
     return tour === 'ATP' || tour === 'WTA' ? tour : null;
 }
 
+function tourSegment(tour) {
+    return tour === 'WTA' ? 'wta' : 'atp';
+}
+
+function digitsId(value, maxLen) {
+    const text = String(value == null ? '' : value);
+    return new RegExp(`^\\d{1,${maxLen}}$`).test(text) ? text : null;
+}
+
+function entityIdFor(kind, value) {
+    const digits = digitsId(value, kind === 'p' ? 10 : 20);
+    if (digits) return digits;
+    return safeId(value);
+}
+
+function decodeSegment(value) {
+    try {
+        return decodeURIComponent(value);
+    } catch {
+        return null;
+    }
+}
+
+function entityFromPath(path) {
+    const nested = path.match(/^\/(p|t)\/([^/]+)\/([^/]+)$/);
+    if (nested) {
+        const kind = nested[1];
+        const tourSeg = nested[2];
+        const rawId = decodeSegment(nested[3]);
+        const view = kind === 'p' ? 'player' : 'tournament';
+        if (!PATH_TOURS.has(tourSeg) || rawId == null) {
+            return { view, entityId: null, tour: null, legacyEntity: false, invalidEntity: true };
+        }
+        const entityId = entityIdFor(kind, rawId);
+        return {
+            view,
+            entityId,
+            tour: tourSeg === 'wta' ? 'WTA' : 'ATP',
+            legacyEntity: false,
+            invalidEntity: !entityId,
+        };
+    }
+    const legacy = path.match(/^\/(p|t)\/([^/]+)$/);
+    if (legacy) {
+        const kind = legacy[1];
+        const rawId = decodeSegment(legacy[2]);
+        const view = kind === 'p' ? 'player' : 'tournament';
+        if (rawId == null || PATH_TOURS.has(rawId)) {
+            return { view, entityId: null, tour: null, legacyEntity: false, invalidEntity: true };
+        }
+        const digits = digitsId(rawId, kind === 'p' ? 10 : 20);
+        const entityId = digits || safeId(rawId);
+        return {
+            view,
+            entityId,
+            tour: null,
+            legacyEntity: Boolean(digits),
+            invalidEntity: !entityId,
+        };
+    }
+    if (path === '/p' || path === '/t' || path.startsWith('/p/') || path.startsWith('/t/')) {
+        return {
+            view: path === '/p' || path.startsWith('/p/') ? 'player' : 'tournament',
+            entityId: null,
+            tour: null,
+            legacyEntity: false,
+            invalidEntity: true,
+        };
+    }
+    return null;
+}
+
 function viewFromPath(path) {
     if (/\/matchup\/[^/]+$/.test(path)) return 'matchup';
-    if (/\/t\/[^/]+$/.test(path)) return 'tournament';
-    if (/\/p\/[^/]+$/.test(path)) return 'player';
+    const entity = entityFromPath(path);
+    if (entity) return entity.view;
     if (path.endsWith('/schedule')) return 'schedule';
     if (path.endsWith('/picks')) return 'picks';
     if (path.endsWith('/rankings')) return 'rankings';
@@ -37,32 +110,32 @@ function viewFromPath(path) {
     return null;
 }
 
-function entityFromPath(path) {
-    const tournament = path.match(/\/t\/([^/]+)$/);
-    if (tournament) return safeId(decodeURIComponent(tournament[1]));
-    const player = path.match(/\/p\/([^/]+)$/);
-    if (player) return safeId(decodeURIComponent(player[1]));
-    return null;
-}
-
 export function parseLocation(pathname, search) {
     const path = String(pathname || '/').split('#')[0].replace(/\/+$/, '') || '/';
     const params = new URLSearchParams(String(search || '').replace(/^\?/, ''));
     const fileMode = path.endsWith('/sprint1.html') || path.endsWith('/sprint1');
+    const entity = fileMode ? null : entityFromPath(path);
     let view = viewFromPath(path) || 'today';
-    let entityId = entityFromPath(path);
+    let entityId = entity ? entity.entityId : null;
     let pair = view === 'matchup' ? (parseMatchupPath(path) || { invalid: true }) : null;
+    let tourFromPath = entity && entity.tour ? entity.tour : null;
+    let legacyEntity = Boolean(entity && entity.legacyEntity);
+    let invalidEntity = Boolean(entity && entity.invalidEntity);
 
     if (fileMode) {
         const requested = params.get('view');
         if (requested === 'tournament') {
             view = 'tournament';
-            entityId = safeId(params.get('id'));
+            entityId = entityIdFor('t', params.get('id'));
             pair = null;
+            invalidEntity = !entityId;
+            legacyEntity = false;
         } else if (requested === 'player') {
             view = 'player';
-            entityId = safeId(params.get('id'));
+            entityId = entityIdFor('p', params.get('id'));
             pair = null;
+            invalidEntity = !entityId;
+            legacyEntity = false;
         } else if (requested === 'matchup') {
             view = 'matchup';
             entityId = null;
@@ -86,6 +159,7 @@ export function parseLocation(pathname, search) {
     const state = STATES.has(params.get('state')) ? params.get('state') : 'ready';
     const session = params.get('session') === 'sample' ? 'sample' : null;
     const board = BOARDS.has(params.get('board')) ? params.get('board') : 'open';
+    const tour = tourFromPath || parseTour(params.get('tour')) || 'ATP';
 
     return {
         view,
@@ -95,7 +169,7 @@ export function parseLocation(pathname, search) {
         month,
         tab,
         round,
-        tour: parseTour(params.get('tour')) || 'ATP',
+        tour,
         state,
         session,
         board,
@@ -106,6 +180,8 @@ export function parseLocation(pathname, search) {
         surface: MATCH_SURFACES.has(params.get('surface')) ? params.get('surface') : 'all',
         span: MATCH_SPANS.has(params.get('span')) ? params.get('span') : 'career',
         mu: MATCH_MU.has(params.get('mu')) ? params.get('mu') : '',
+        legacyEntity,
+        invalidEntity,
     };
 }
 
@@ -114,8 +190,9 @@ export function hrefFor(route, currentPath) {
         ? route.fileMode
         : /sprint1\.html$/i.test(String(currentPath || ''));
     const params = new URLSearchParams();
+    const entityView = route.view === 'tournament' || route.view === 'player';
     if (route.sample) params.set('sample', '1');
-    if (route.tour && route.tour !== 'ATP') params.set('tour', route.tour);
+    if (route.tour && route.tour !== 'ATP' && (fileMode || !entityView)) params.set('tour', route.tour);
     if (route.segment) params.set('segment', route.segment);
     if (route.month) params.set('month', route.month);
     if (route.tab && route.tab !== 'matches') params.set('tab', route.tab);
@@ -139,17 +216,20 @@ export function hrefFor(route, currentPath) {
                 params.set('b', route.pair.b);
             }
         } else if (route.view && route.view !== 'today') params.set('view', route.view);
-        if ((route.view === 'tournament' || route.view === 'player') && route.entityId) {
+        if (entityView && route.entityId) {
             params.set('id', route.entityId);
+        }
+        if (entityView && route.tour && route.tour !== 'ATP' && !params.has('tour')) {
+            params.set('tour', route.tour);
         }
     } else if (route.view === 'matchup' && route.pair && !route.pair.invalid) {
         path = matchupPath(route.pair.a, route.pair.b);
     } else if (route.view === 'matchup') {
         path = '/matchup/unknown';
     } else if (route.view === 'tournament' && route.entityId) {
-        path = `/t/${encodeURIComponent(route.entityId)}`;
+        path = `/t/${tourSegment(route.tour)}/${encodeURIComponent(route.entityId)}`;
     } else if (route.view === 'player' && route.entityId) {
-        path = `/p/${encodeURIComponent(route.entityId)}`;
+        path = `/p/${tourSegment(route.tour)}/${encodeURIComponent(route.entityId)}`;
     } else if (!route.view || route.view === 'today') {
         path = '/today';
     } else {

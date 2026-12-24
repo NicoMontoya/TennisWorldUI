@@ -180,8 +180,8 @@ describe('shell data and view', () => {
         const schedule = sampleView(base);
         const card = schedule.schedule.cards.find((item) => item.id === 'sample-hard');
         expect(card.chip).toBe('Live');
-        expect(card.href).toContain('/t/sample-hard');
-        const tournament = sampleView(parseLocation('/t/sample-hard', '?sample=1'));
+        expect(card.href).toContain('/t/atp/sample-hard');
+        const tournament = sampleView(parseLocation('/t/atp/sample-hard', '?sample=1'));
         const row = tournament.tournament.matches.find((item) => item.id === 'm-hard-qf2');
         expect(row.chip).toBe('Live');
         expect(row.primary).toBe('6-4 3-3');
@@ -189,13 +189,15 @@ describe('shell data and view', () => {
         expect(row.href).toContain('/matchup/');
         expect(row.nav).toBe('view');
         expect(row.href).toContain('p%2Dcasey');
-        const sheetRoute = parseLocation('/t/sample-hard', '?sample=1&match=m-hard-qf2');
+        const sheetRoute = parseLocation('/t/atp/sample-hard', '?sample=1&match=m-hard-qf2');
         const opened = sampleView(sheetRoute);
         expect(opened.sheet.p1.name).toBe('Casey Preview');
-        expect(opened.sheet.p1.href).toContain('/p/p-casey');
+        expect(opened.sheet.p1.href).toContain('/p/atp/p-casey');
         expect(opened.sheet.pickLabel).toBe('Picks open soon');
         expect(opened.sheet.h2h.data.coverageNote).toMatch(/Sample/);
-        const player = sampleView(parseLocation('/p/p-casey', '?sample=1'));
+        const player = sampleView(parseLocation('/p/atp/p-casey', '?sample=1'));
+        const legacyPlayer = sampleView(parseLocation('/p/p-casey', '?sample=1'));
+        expect(legacyPlayer.player.name).toBe('Casey Preview');
         expect(player.player.name).toBe('Casey Preview');
         expect(player.player.form).toHaveLength(10);
         const copy = stringsDeep(opened).join('\n').toLowerCase();
@@ -288,6 +290,7 @@ describe('routing, back, and scroll', () => {
         const route = parseLocation(href.split('?')[0], `?${href.split('?')[1]}`);
         expect(route.view).toBe('tournament');
         expect(route.entityId).toBe('sample-hard');
+        expect(href).toContain('/t/atp/sample-hard');
         expect(route.matchId).toBe('m-hard-qf2');
         expect(route.sample).toBe(true);
         expect(safeReject('<script>')).toBeNull();
@@ -319,18 +322,18 @@ describe('routing, back, and scroll', () => {
         applyNav(api, { ...planClick(schedule, {
             kind: 'view',
             route: { ...schedule, view: 'tournament', entityId: 'sample-hard' },
-        }), href: '/t/sample-hard?sample=1' });
+        }), href: '/t/atp/sample-hard?sample=1' });
         expect(scroll).toBe(0);
         scroll = 200;
         applyNav(api, { ...planClick(
             { ...schedule, view: 'tournament', entityId: 'sample-hard' },
             { kind: 'sheet', matchId: 'm-hard-qf2' },
-        ), href: '/t/sample-hard?sample=1&match=m-hard-qf2' });
+        ), href: '/t/atp/sample-hard?sample=1&match=m-hard-qf2' });
         expect(scroll).toBe(200);
         applyNav(api, { ...planClick(
             { view: 'tournament', entityId: 'sample-hard', matchId: 'm-hard-qf2' },
             { kind: 'view', route: { view: 'player', entityId: 'p-casey', sample: true, fileMode: false } },
-        ), href: '/p/p-casey?sample=1' });
+        ), href: '/p/atp/p-casey?sample=1' });
         expect(scroll).toBe(0);
         api.back();
         expect(scroll).toBe(200);
@@ -347,15 +350,129 @@ function safeReject(value) {
     return parseLocation('/p/' + value, '').entityId;
 }
 
+describe('player and tournament links', () => {
+    it('parses the tour path and keeps file mode working', () => {
+        expect(parseLocation('/p/atp/47275', '')).toMatchObject({
+            view: 'player', entityId: '47275', tour: 'ATP', legacyEntity: false,
+        });
+        expect(parseLocation('/p/wta/36558', '')).toMatchObject({
+            view: 'player', entityId: '36558', tour: 'WTA',
+        });
+        expect(parseLocation('/t/atp/21364', '?tab=draw')).toMatchObject({
+            view: 'tournament', entityId: '21364', tour: 'ATP', tab: 'draw',
+        });
+        expect(parseLocation('/p/88766', '?tour=WTA')).toMatchObject({
+            view: 'player', entityId: '88766', tour: 'WTA', legacyEntity: true,
+        });
+        expect(parseLocation('/t/21364', '')).toMatchObject({
+            view: 'tournament', entityId: '21364', tour: 'ATP', legacyEntity: true,
+        });
+        expect(parseLocation('/sprint1.html', '?view=player&id=47275&tour=WTA')).toMatchObject({
+            view: 'player', entityId: '47275', tour: 'WTA', fileMode: true,
+        });
+        expect(hrefFor({
+            view: 'player', entityId: '47275', tour: 'ATP', fileMode: false,
+        }, '/today')).toBe('/p/atp/47275');
+        expect(hrefFor({
+            view: 'player', entityId: '36558', tour: 'WTA', fileMode: false,
+        }, '/today')).toBe('/p/wta/36558');
+        expect(hrefFor({
+            view: 'tournament', entityId: '21364', tour: 'ATP', fileMode: false,
+        }, '/today')).toBe('/t/atp/21364');
+        expect(hrefFor({
+            view: 'player', entityId: '47275', tour: 'WTA', fileMode: true,
+        }, '/sprint1.html')).toBe('/sprint1.html?tour=WTA&view=player&id=47275');
+        const missing = parseLocation('/p/itf/47275', '');
+        expect(missing.view).toBe('player');
+        expect(missing.invalidEntity).toBe(true);
+        expect(missing.entityId).toBeNull();
+    });
+
+    it('does not show the other tour when a shared id is missing', () => {
+        const data = {
+            mode: 'live',
+            now: NOW,
+            fetchedAt: '2026-11-15T23:40:00.000Z',
+            stale: false,
+            error: null,
+            neverHadData: false,
+            tournaments: [
+                { id: '21364', tour: 'ATP', name: 'ATP Event', tier: 'ATP', tierClass: 'tour', surface: 'hard', startDate: '2026-11-14', endDate: '2026-11-22' },
+            ],
+            matches: [],
+            players: [
+                { id: '47275', tour: 'ATP', name: 'ATP Player', country: '', rank: 1, rankMove: 0, age: 24, recentResults: [], surfaces: null, career: [] },
+                { id: '47275', tour: 'WTA', name: 'WTA Player', country: '', rank: 2, rankMove: 0, age: 23, recentResults: [], surfaces: null, career: [] },
+            ],
+            meetings: [],
+            gates: [],
+        };
+        const atp = buildView({
+            data,
+            route: parseLocation('/p/atp/47275', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const wta = buildView({
+            data,
+            route: parseLocation('/p/wta/47275', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const missing = buildView({
+            data,
+            route: parseLocation('/p/wta/99999', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const wrongTournament = buildView({
+            data,
+            route: parseLocation('/t/wta/21364', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(atp.view).toBe('player');
+        expect(atp.player.name).toBe('ATP Player');
+        expect(wta.player.name).toBe('WTA Player');
+        expect(missing.view).toBe('player');
+        expect(missing.player.missing).toBe(true);
+        expect(missing.today).toBeNull();
+        expect(wrongTournament.view).toBe('tournament');
+        expect(wrongTournament.tournament.missing).toBe(true);
+        expect(wrongTournament.schedule).toBeNull();
+    });
+
+    it('rewrites a legacy digits link in the shell and keeps textContent rendering', () => {
+        const app = read('./shell/sprint1.js');
+        expect(app).toMatch(/canonicalizeLegacyEntity/);
+        expect(app).toMatch(/legacyEntity/);
+        expect(app).toMatch(/Today/);
+        expect(app).not.toMatch(/innerHTML|insertAdjacentHTML/);
+        expect(read('./sw.js')).toMatch(/pathname\.startsWith\('\/p\/'\)/);
+        expect(read('./sw.js')).toMatch(/pathname\.startsWith\('\/t\/'\)/);
+        expect(read('./shell/liveFeed.js')).toMatch(/\/api\/fixtures/);
+        expect(read('./shell/liveFeed.js')).not.toMatch(/\/api\/players/);
+    });
+});
+
 describe('preview server and cache boundaries', () => {
     it('adds sample=1 only on shell routes and blocks the API', () => {
         expect(classify('/today')).toBe('shell');
         expect(classify('/t/sample-hard')).toBe('shell');
         expect(classify('/p/p-casey')).toBe('shell');
+        expect(classify('/t/atp/sample-hard')).toBe('shell');
+        expect(classify('/p/wta/p-jordan')).toBe('shell');
+        expect(classify('/p/atp/47275')).toBe('shell');
+        expect(classify('/t/atp/21364')).toBe('shell');
         expect(classify('/styles.css')).toBe('file');
         expect(classify('/api/fixtures')).toBe('block-api');
         expect(ensureSample('/schedule')).toBe('/schedule?sample=1');
         expect(ensureSample('/t/sample-hard?match=m-hard-qf2')).toBe('/t/sample-hard?match=m-hard-qf2&sample=1');
+        expect(ensureSample('/p/atp/47275')).toBe('/p/atp/47275?sample=1');
         expect(ensureSample('/today?sample=1')).toBeNull();
         expect(ensureSample('/styles.css')).toBeNull();
         expect(ensureSample('/api/hub')).toBeNull();
@@ -366,7 +483,7 @@ describe('preview server and cache boundaries', () => {
         const shared = read('./shared.js');
         const page = read('./sprint1.html');
         const app = read('./shell/sprint1.js');
-        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v57'/);
+        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
         expect(sw).toMatch(/pathname === '\/sprint1\.html'/);
         expect(sw).toMatch(/pathname\.startsWith\('\/shell\/'\)/);
         expect(sw).not.toMatch(/SHELL_ASSETS[\s\S]*fixtures\.js/);

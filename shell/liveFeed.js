@@ -100,8 +100,9 @@ function tournamentTier(rows) {
 function playerRecord(players, key, name, tour) {
     const id = routeToken(key);
     if (!id) return null;
-    if (!players.has(id)) {
-        players.set(id, {
+    const mapKey = `${tour}:${id}`;
+    if (!players.has(mapKey)) {
+        players.set(mapKey, {
             id,
             tour,
             name: String(name || '').trim(),
@@ -113,8 +114,8 @@ function playerRecord(players, key, name, tour) {
             surfaces: null,
             career: [],
         });
-    } else if (name && !players.get(id).name) {
-        players.get(id).name = String(name).trim();
+    } else if (name && !players.get(mapKey).name) {
+        players.get(mapKey).name = String(name).trim();
     }
     return id;
 }

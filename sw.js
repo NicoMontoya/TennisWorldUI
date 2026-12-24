@@ -8,7 +8,7 @@
 //
 // Bump CACHE_VERSION to force all clients to re-install.
 
-const CACHE_VERSION  = 'tw-v57';
+const CACHE_VERSION  = 'tw-v58';
 const SHELL_CACHE    = CACHE_VERSION + '-shell';
 const API_CACHE      = CACHE_VERSION + '-api';
 
@@ -114,7 +114,8 @@ self.addEventListener('fetch', function (event) {
     }
 
     // HTML pages: network-first (always fresh, fall back to cache offline)
-    if (url.pathname.endsWith('.html') || url.pathname === '/') {
+    if (url.pathname.endsWith('.html') || url.pathname === '/'
+        || url.pathname.startsWith('/p/') || url.pathname.startsWith('/t/')) {
         event.respondWith(networkFirstWithCache(event.request, SHELL_CACHE));
         return;
     }

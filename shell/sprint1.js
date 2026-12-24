@@ -134,6 +134,20 @@ function currentRoute() {
     return route;
 }
 
+function canonicalizeLegacyEntity() {
+    const route = parseLocation(location.pathname, location.search);
+    if (route.fileMode || !route.legacyEntity) return;
+    if (route.view !== 'player' && route.view !== 'tournament') return;
+    if (!route.entityId) return;
+    const href = hrefFor(route, location.pathname);
+    const current = `${location.pathname}${location.search}`;
+    if (href === current) return;
+    const state = history.state && history.state.tw
+        ? history.state
+        : { tw: true, scrollY: 0, sheet: Boolean(route.matchId), pushed: false, navDepth: 0 };
+    history.replaceState(state, '', href);
+}
+
 function cooldownLeft() {
     if (!accountUi.cooldownUntil) return 0;
     return Math.max(0, Math.ceil((accountUi.cooldownUntil - Date.now()) / 1000));
@@ -547,6 +561,7 @@ function renderTournament(host, model) {
     if (!tournament || tournament.missing) {
         host.appendChild(el('h1', 's1-title', 'Tournament'));
         host.appendChild(el('p', 's1-empty', model.updating ? SCHEDULE_UPDATING : 'No tournament for that link.'));
+        host.appendChild(link('s1-hit', 'Today', todayHref(currentRoute()), 'view'));
         return;
     }
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample'));
@@ -601,6 +616,7 @@ function renderPlayer(host, model) {
     if (!player || player.missing) {
         host.appendChild(el('h1', 's1-title', 'Player'));
         host.appendChild(el('p', 's1-empty', model.updating ? SCHEDULE_UPDATING : 'No player for that link.'));
+        host.appendChild(link('s1-hit', 'Today', todayHref(currentRoute()), 'view'));
         return;
     }
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample'));
@@ -1288,6 +1304,7 @@ function onTouch() {
 document.body.addEventListener('click', onClick);
 document.addEventListener('keydown', onKeydown);
 window.addEventListener('popstate', () => {
+    canonicalizeLegacyEntity();
     const y = history.state && typeof history.state.scrollY === 'number' ? history.state.scrollY : 0;
     paint().then(() => { main.scrollTop = y; });
 });
@@ -1325,6 +1342,7 @@ async function boot() {
             navDepth: 0,
         }, '', location.href);
     }
+    canonicalizeLegacyEntity();
     paint();
     onTouch();
 }
