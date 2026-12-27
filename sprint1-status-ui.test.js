@@ -252,8 +252,8 @@ describe('local time in America/Phoenix and Europe/London', () => {
         expect(wo.winnerSide).toBe('p2');
         expect(cancel.slot).toBe('Cancelled');
         expect(cancel.detail).toBe('');
-        expect(presentMatch({}, PHOENIX, NOW).detail).toBe('');
-        expect(presentMatch({}, PHOENIX, NOW).slot).toBe('');
+        expect(presentMatch({}, PHOENIX, NOW).detail).toBe('Time TBA');
+        expect(presentMatch({}, PHOENIX, NOW).slot).toBe('Scheduled');
         expect(presentMatch({ startsAtUtc: '2026-11-15T19:30:00.000Z' }, LONDON, NOW).timeText).toBe('Today, 7:30 PM');
         expect(presentMatch({ startsAtUtc: '2026-11-15T19:30:00.000Z' }, LONDON, NOW).slot).toBe('');
         expect(presentMatch({ isLive: true, setScores: ['1-1'] }, LONDON, NOW).slot).toBe('Live');

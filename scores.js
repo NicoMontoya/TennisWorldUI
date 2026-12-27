@@ -539,6 +539,13 @@ function formatMatchWhen(m, timeZone, now) {
     return dayText ? `${dayText} · Time TBA` : '';
 }
 
+const SCORES_TZ_NOTE = 'Match times shown in your time zone.';
+
+function syncScoresTzNote(doc) {
+    const note = doc && doc.getElementById ? doc.getElementById('scoresTzNote') : null;
+    if (note) note.textContent = SCORES_TZ_NOTE;
+}
+
 function formatMatchClock(m) {
     if (!matchHasClock(m)) return '';
     return formatClockScores(matchInstantMs(m), scoresTimeZone());
@@ -585,10 +592,11 @@ function statusText(m, timeZone, now) {
         if (elapsed >= 0) return 'Awaiting score';
     }
     const when = formatMatchWhen(m, zone, clock);
-    return when || '';
+    return when || 'Upcoming';
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    syncScoresTzNote(document);
 
     const HUB_INTERVAL_MS = 2 * 60 * 1000;
     let currentTournamentKey  = null;

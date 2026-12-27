@@ -208,17 +208,17 @@ export function formatMatchWhen(match, timeZone, now) {
 }
 
 function tbaFromDay(dayText) {
-    return dayText ? `${dayText} · Time TBA` : '';
+    return dayText ? `${dayText} · Time TBA` : 'Time TBA';
 }
 
 export function formatTbaLabel(dateValue, timeZone, now) {
     const raw = String(dateValue || '').trim();
-    if (!raw) return '';
+    if (!raw) return 'Time TBA';
     if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return tbaFromDay(formatDayLabel(raw, now, timeZone));
     const prefixed = /^(\d{4}-\d{2}-\d{2})/.exec(raw);
     if (prefixed && !raw.includes('T')) return tbaFromDay(formatDayLabel(prefixed[1], now, timeZone));
     const parsed = Date.parse(raw);
-    if (Number.isNaN(parsed)) return '';
+    if (Number.isNaN(parsed)) return 'Time TBA';
     return tbaFromDay(formatDayLabel(localDateISO(parsed, timeZone), now, timeZone));
 }
 
@@ -540,6 +540,9 @@ export function presentMatch(match, timeZone, now) {
     }
     if (elapsed != null && elapsed >= 0 && !result) {
         return { status, slot: 'Awaiting score', slotKind: 'awaiting', detail: '', timeText: '' };
+    }
+    if (!timed && !matchCalendarDay(match, timeZone)) {
+        return { status: 'Not Started', slot: 'Scheduled', slotKind: 'scheduled', detail: 'Time TBA', timeText: '' };
     }
     if (!timed) {
         return { status: 'Not Started', slot: '', slotKind: 'time', detail: '', timeText: when };

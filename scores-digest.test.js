@@ -907,7 +907,7 @@ describe('match card fields + set columns', () => {
     it('paints Live / Final / time and a winner marker on completed cards', () => {
         expect(phaseLabel({ isLive: true })).toBe('Live');
         expect(phaseLabel({ status: 'Finished' })).toBe('Final');
-        expect(statusText({ status: 'Not Started', time: '14:30' })).toBe('');
+        expect(statusText({ status: 'Not Started', time: '14:30' })).toBe('Upcoming');
         expect(statusText({ status: 'Delayed' })).toBe('Delayed');
         expect(scoresSrc).toMatch(/smc-winner/);
         expect(scoresSrc).toMatch(/aria-label', 'Winner'/);

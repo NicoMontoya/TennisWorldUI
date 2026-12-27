@@ -40,10 +40,13 @@ function loadScoresWhen() {
         'scoresTimeZone', 'scoresNow', 'localDateISOScores', 'addCalendarDaysScores',
         'formatDayLabelScores', 'formatClockScores', 'dateOnlyDay', 'matchInstantMs',
         'matchHasClock', 'matchCalendarDayScores', 'formatMatchWhen', 'scoreHasResult',
-        'dataSaysWalkover', 'statusText',
+        'dataSaysWalkover', 'statusText', 'syncScoresTzNote',
     ];
-    const body = names.map((name) => extractFn(scoresSrc, name)).join('\n');
-    return new Function(`${body}; return { formatMatchWhen, statusText };`)();
+    const body = [
+        "const SCORES_TZ_NOTE = 'Match times shown in your time zone.';",
+        ...names.map((name) => extractFn(scoresSrc, name)),
+    ].join('\n');
+    return new Function(`${body}; return { formatMatchWhen, statusText, syncScoresTzNote };`)();
 }
 
 describe('match day and time in the visitor zone', () => {
@@ -89,7 +92,7 @@ describe('match day and time in the visitor zone', () => {
         expect(scoresWhen({ date: '2026-01-01' }, PHOENIX, NOW)).toBe('Today · Time TBA');
         expect(scoresWhen({ date: '2026-01-01', time: '14:30' }, PHOENIX, NOW)).toBe('Today, 7:30 AM');
         expect(statusText({ status: 'Not Started', date: CROSS }, MELBOURNE, NOW)).toBe('Tomorrow, 1:00 PM');
-        expect(statusText({ status: 'Not Started', time: '14:30' }, PHOENIX, NOW)).toBe('');
+        expect(statusText({ status: 'Not Started', time: '14:30' }, PHOENIX, NOW)).toBe('Upcoming');
     });
 });
 
@@ -181,5 +184,31 @@ describe('Today and Schedule row layout', () => {
         expect(css).toMatch(/\.s1-chip-final,[\s\S]*\.s1-sub\s*\{\s*color:\s*var\(--text-secondary\);/);
         expect(css).toMatch(/@media \(max-width: 479px\)\s*\{[\s\S]*\.s1-match-main\s*\{[^}]*flex-direction:\s*column/);
         expect(css).toMatch(/@media \(max-width: 479px\)\s*\{[\s\S]*\.s1-match-names\s*\{[^}]*white-space:\s*normal/);
+    });
+});
+
+describe('matches with no date', () => {
+    it('keeps Time TBA and Scheduled on Schedule, and Upcoming on Scores', () => {
+        const undated = presentMatch({ status: 'Not Started' }, PHOENIX, NOW);
+        expect(undated.slot).toBe('Scheduled');
+        expect(undated.detail).toBe('Time TBA');
+        expect(undated.timeText).toBe('');
+        expect(formatTbaLabel('', PHOENIX, NOW)).toBe('Time TBA');
+        const { statusText } = loadScoresWhen();
+        expect(statusText({ status: 'Not Started' }, PHOENIX, NOW)).toBe('Upcoming');
+    });
+});
+
+describe('Scores time zone note', () => {
+    it('replaces a cached UTC note with the local-time sentence', () => {
+        const scoresHtml = readFileSync(new URL('./scores.html', import.meta.url), 'utf8');
+        expect(scoresHtml).toContain('Match times shown in your time zone.');
+        expect(scoresHtml).not.toContain('Match times shown in UTC.');
+        expect(scoresSrc).not.toContain('Match times shown in UTC.');
+        const note = { textContent: 'Match times shown in UTC.' };
+        const { syncScoresTzNote } = loadScoresWhen();
+        syncScoresTzNote({ getElementById: (id) => (id === 'scoresTzNote' ? note : null) });
+        expect(note.textContent).toBe('Match times shown in your time zone.');
+        expect(scoresSrc).toMatch(/syncScoresTzNote\(document\)/);
     });
 });
