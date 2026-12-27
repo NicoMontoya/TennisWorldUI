@@ -112,6 +112,42 @@ describe('scores first load', () => {
         expect(window.document.getElementById('liveStatusPill').textContent).toBe('Live');
     });
 
+    it('shows a neutral Last score pill when the live update is older than 10 minutes', async () => {
+        const fetchedAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+        dom = new JSDOM(pageHtml(), {
+            url: 'http://localhost/scores.html?tour=ATP',
+            runScripts: 'dangerously',
+            pretendToBeVisual: true,
+            beforeParse(window) {
+                window.IntersectionObserver = class {
+                    observe() {}
+                    unobserve() {}
+                    disconnect() {}
+                };
+                window.fetch = async (href) => {
+                    const path = String(href);
+                    if (path.includes('/api/hub')) {
+                        return jsonResponse({
+                            tournament: { key: 'ta', name: 'ATP Open' },
+                            todaysMatches: [matchRow()],
+                            featuredMatch: matchRow(),
+                        });
+                    }
+                    if (path.includes('/api/livescore')) return jsonResponse([matchRow()], fetchedAt);
+                    return jsonResponse([]);
+                };
+            },
+        });
+        await waitFor(dom.window, () => {
+            const pill = dom.window.document.getElementById('liveStatusPill');
+            return pill && pill.textContent === 'Last score';
+        });
+        const pill = dom.window.document.getElementById('liveStatusPill');
+        expect(pill.textContent).toBe('Last score');
+        expect(pill.className).toContain('live-status-last');
+        expect(pill.className).not.toContain('live-status-connected');
+    });
+
     it('shows Live on first paint when the hub arrives before the live answer', async () => {
         const window = await openScores('hub-first');
         const list = window.document.getElementById('scoresList').textContent;

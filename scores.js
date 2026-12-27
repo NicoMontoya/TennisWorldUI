@@ -1042,10 +1042,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const pill = document.getElementById('liveStatusPill');
         if (pill) {
             pill.hidden = false;
-            pill.className = `live-status-pill live-status-${liveNow ? 'connected' : lastLiveStatus}`;
+            const lastScore = !liveNow && lastLiveStatus === 'connected';
+            pill.className = 'live-status-pill ' + (liveNow
+                ? 'live-status-connected'
+                : lastScore ? 'live-status-last' : 'live-status-' + lastLiveStatus);
             pill.textContent = liveNow ? 'Live'
                 : lastLiveStatus === 'idle' ? 'No live matches'
-                : lastLiveStatus === 'connected' ? 'In play at last update'
+                : lastScore ? 'Last score'
                 : '⚠ Reconnecting…';
         }
         setScoresNavLive(liveNow);

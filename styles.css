@@ -5955,6 +5955,12 @@ html[data-theme="dark"]       .nav-theme-toggle .icon-sun  { display: block; }
     background: var(--accent-live-dim);
 }
 
+.live-status-last {
+    color: var(--text-secondary);
+    border-color: var(--border);
+    background: transparent;
+}
+
 .live-status-disconnected {
     color: var(--text-muted);
     opacity: 0.7;

@@ -152,20 +152,6 @@
         return displayFor(match, updateAt, now).live === true;
     }
 
-    function sectionHeading(matches, updateAt, now) {
-        const list = matches || [];
-        let anyLive = false;
-        let anyOld = false;
-        for (let i = 0; i < list.length; i += 1) {
-            const shown = displayFor(list[i], updateAt, now);
-            if (shown.live) anyLive = true;
-            else if (shown.kind === 'last' || shown.kind === 'in-play') anyOld = true;
-        }
-        if (anyLive) return 'Live';
-        if (anyOld) return 'In play at last update';
-        return '';
-    }
-
     function lastScoreAria(p1, p2, score, updateAt, timeZone) {
         const asOf = formatAsOf(updateAt, timeZone);
         const bits = ['Last score', (p1 || 'Player') + ' vs ' + (p2 || 'Player')];
@@ -188,7 +174,6 @@
         setScoreLine: setScoreLine,
         isCurrentlyLive: isCurrentlyLive,
         displayFor: displayFor,
-        sectionHeading: sectionHeading,
         pageNote: pageNote,
         formatAsOf: formatAsOf,
         lastScoreAria: lastScoreAria,
