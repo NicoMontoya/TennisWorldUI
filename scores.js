@@ -536,7 +536,7 @@ function formatMatchWhen(m, timeZone, now) {
         if (dayText && clock) return `${dayText}, ${clock}`;
         return clock || dayText;
     }
-    return dayText;
+    return dayText ? `${dayText} · Time TBA` : '';
 }
 
 function formatMatchClock(m) {

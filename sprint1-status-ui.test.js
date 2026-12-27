@@ -241,7 +241,7 @@ describe('local time in America/Phoenix and Europe/London', () => {
         expect(live.detail).toBe('6-4 3-2');
         expect(live.liveLabel).toBe('Live, <script> vs Bob, 6-4 3-2');
         expect(tba.slot).toBe('');
-        expect(tba.timeText).toBe('Today');
+        expect(tba.timeText).toBe('Today · Time TBA');
         expect(tba.detail).toBe('');
         expect(delayed.slot).toBe('Delayed');
         expect(finalRow.slot).toBe('Final');
@@ -320,7 +320,7 @@ describe('reduced motion and text rendering', () => {
         expect(view).not.toMatch(/\.innerHTML|insertAdjacentHTML/);
         expect(page.match(/<script/g)).toHaveLength(5);
         expect(page).not.toMatch(/auth\.js/);
-        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
+        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v62'/);
 
         const doc = createDoc();
         const host = doc.createElement('div');

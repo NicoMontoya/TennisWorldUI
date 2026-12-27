@@ -6422,6 +6422,12 @@ html[data-theme="dark"]       .nav-theme-toggle .icon-sun  { display: block; }
     color: var(--text-muted); margin: 0 0 0.5rem;
     opacity: 1;
 }
+.h2h-pred-note {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.45;
+}
 
 /* ── Bracket maker: insights (progress + success probability) ────────────── */
 .bm-insights {

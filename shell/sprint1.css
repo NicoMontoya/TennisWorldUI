@@ -64,6 +64,13 @@ html[data-tw-preview="sprint1"] .nav-link {
     border-bottom-color: #6d5c1e;
 }
 
+.s1-banner .s1-time-muted { color: inherit; }
+
+.s1-banner .error-retry-btn {
+    color: inherit;
+    border-color: currentColor;
+}
+
 .s1-banner-kicker {
     font-size: 0.72rem;
     letter-spacing: 0.08em;
@@ -204,6 +211,10 @@ html[data-tw-preview="sprint1"] .nav-link {
     font-weight: 500;
     line-height: 1.2;
 }
+
+h2.s1-group-title { margin-top: 12px; }
+
+.s1-note + .s1-group-title { margin-top: 12px; }
 
 .s1-group-link {
     display: inline-flex;
@@ -805,6 +816,13 @@ html[data-tw-preview="sprint1"] :focus-visible {
     font-size: 0.85rem;
 }
 
+@media (max-width: 359px) {
+    .s1-segment .s1-segment-btn {
+        font-size: 0.8rem;
+        padding: 0 0.3rem;
+    }
+}
+
 .s1-pick-card {
     margin: 0 0 0.85rem;
     border: 1px solid var(--border);
@@ -950,6 +968,16 @@ html[data-tw-preview="sprint1"] :focus-visible {
 .s1-mine-row.is-correct .s1-mine-status { color: var(--positive); }
 .s1-mine-row.is-wrong .s1-mine-status { color: var(--negative); }
 .s1-mine-row.is-void { color: var(--text-muted); }
+
+@media (max-width: 479px) {
+    .s1-mine-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .s1-mine-status {
+        text-align: left;
+        justify-self: start;
+    }
+}
 
 .s1-board-row {
     display: grid;
@@ -1264,4 +1292,17 @@ html[data-tw-preview="sprint1"] :focus-visible {
 @media (min-width: 1280px) {
     .mu-lower { grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 0.75fr); column-gap: 3rem; }
     .mu-score { font-size: 4.2rem; }
+}
+
+/* Design: status labels readable in both themes; both names always visible on phones */
+[data-theme="dark"] .s1-chip-live { color: var(--accent-live); }
+.s1-chip-final,
+.s1-chip-scheduled,
+.s1-chip-none,
+.s1-time-muted,
+.s1-sub { color: var(--text-secondary); }
+
+@media (max-width: 479px) {
+    .s1-match-main { flex-direction: column; align-items: flex-start; gap: 0.25rem; padding: 0.5rem 0; }
+    .s1-match-names { white-space: normal; overflow: visible; overflow-wrap: break-word; line-height: 1.25; }
 }

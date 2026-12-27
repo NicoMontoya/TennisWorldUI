@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     formatMatchWhen,
+    formatTbaLabel,
     presentMatch,
     resolveMatchStatus,
 } from './shell/derive.js';
@@ -68,14 +69,16 @@ describe('match day and time in the visitor zone', () => {
         expect(presentMatch({ startsAtUtc: CROSS, status: 'Not Started' }, MELBOURNE, NOW).timeText).toBe('Tomorrow, 1:00 PM');
     });
 
-    it('shows only the day when a match has a day and no time, and never guesses a clock', () => {
-        expect(formatMatchWhen({ date: '2026-01-01' }, PHOENIX, NOW)).toBe('Today');
-        expect(formatMatchWhen({ date: '2026-01-02' }, NEW_YORK, NOW)).toBe('Tomorrow');
-        expect(formatMatchWhen({ date: '2026-01-04' }, MELBOURNE, NOW)).toBe('Sun, Jan 4');
-        expect(formatMatchWhen({ date: '2026-01-01', time: '19:30' }, PHOENIX, NOW)).toBe('Today');
+    it('names the day and Time TBA when a match has a day and no time, and never guesses a clock', () => {
+        expect(formatMatchWhen({ date: '2026-01-01' }, PHOENIX, NOW)).toBe('Today · Time TBA');
+        expect(formatMatchWhen({ date: '2026-01-02' }, NEW_YORK, NOW)).toBe('Tomorrow · Time TBA');
+        expect(formatMatchWhen({ date: '2026-01-04' }, MELBOURNE, NOW)).toBe('Sun, Jan 4 · Time TBA');
+        expect(formatMatchWhen({ date: '2026-01-01', time: '19:30' }, PHOENIX, NOW)).toBe('Today · Time TBA');
         expect(formatMatchWhen({ startsAtUtc: '', date: '2026-01-01' }, PHOENIX, NOW)).not.toMatch(/\d{1,2}:\d{2}/);
-        expect(presentMatch({ date: '2026-01-01' }, PHOENIX, NOW).timeText).toBe('Today');
+        expect(presentMatch({ date: '2026-01-01' }, PHOENIX, NOW).timeText).toBe('Today · Time TBA');
         expect(presentMatch({ date: '2026-01-01' }, PHOENIX, NOW).timeText).not.toMatch(/AM|PM|\d{1,2}:\d{2}/);
+        expect(formatTbaLabel('2027-01-01', 'UTC', Date.parse('2026-12-20T12:00:00.000Z'))).toBe('Fri, Jan 1 · Time TBA');
+        expect(formatTbaLabel('2026-01-01', PHOENIX, NOW)).toBe('Today · Time TBA');
     });
 
     it('uses the same day-and-time copy on Scores', () => {
@@ -83,7 +86,7 @@ describe('match day and time in the visitor zone', () => {
         expect(scoresWhen({ date: CROSS }, PHOENIX, NOW)).toBe('Today, 7:00 PM');
         expect(scoresWhen({ date: CROSS }, NEW_YORK, NOW)).toBe('Today, 9:00 PM');
         expect(scoresWhen({ date: CROSS }, MELBOURNE, NOW)).toBe('Tomorrow, 1:00 PM');
-        expect(scoresWhen({ date: '2026-01-01' }, PHOENIX, NOW)).toBe('Today');
+        expect(scoresWhen({ date: '2026-01-01' }, PHOENIX, NOW)).toBe('Today · Time TBA');
         expect(scoresWhen({ date: '2026-01-01', time: '14:30' }, PHOENIX, NOW)).toBe('Today, 7:30 AM');
         expect(statusText({ status: 'Not Started', date: CROSS }, MELBOURNE, NOW)).toBe('Tomorrow, 1:00 PM');
         expect(statusText({ status: 'Not Started', time: '14:30' }, PHOENIX, NOW)).toBe('');
@@ -130,7 +133,7 @@ describe('status labels', () => {
         expect(finished.detail).toBe('Result not available yet');
 
         expect(presentMatch({ status: 'Not Started', date: '2025-12-30' }, PHOENIX, NOW).slot).toBe('');
-        expect(presentMatch({ status: 'Not Started', date: '2025-12-30' }, PHOENIX, NOW).timeText).toBe('Tue, Dec 30');
+        expect(presentMatch({ status: 'Not Started', date: '2025-12-30' }, PHOENIX, NOW).timeText).toBe('Tue, Dec 30 · Time TBA');
         expect(presentMatch({ status: 'Not Started', date: '2026-01-01' }, PHOENIX, NOW).slot).not.toBe('Awaiting score');
         expect(presentMatch({ status: 'Not Started', date: '2026-01-01' }, PHOENIX, NOW).slot).not.toBe('No result yet');
     });
@@ -167,5 +170,16 @@ describe('status labels', () => {
         const start = Date.parse('2026-01-01T10:00:00.000Z');
         expect(statusText({ status: 'Not Started', date: '2026-01-01T10:00:00.000Z' }, PHOENIX, start + (11 * 60 + 59) * 60 * 1000)).toBe('Awaiting score');
         expect(statusText({ status: 'Not Started', date: '2026-01-01T10:00:00.000Z' }, PHOENIX, start + 12 * 60 * 60 * 1000)).toBe('No result yet');
+    });
+});
+
+describe('Today and Schedule row layout', () => {
+    it('keeps both names visible on phones and uses readable status colors', () => {
+        const css = readFileSync(new URL('./shell/sprint1.css', import.meta.url), 'utf8');
+        expect(css).toMatch(/h2\.s1-group-title\s*\{\s*margin-top:\s*12px;/);
+        expect(css).toMatch(/\[data-theme="dark"\]\s*\.s1-chip-live\s*\{\s*color:\s*var\(--accent-live\);/);
+        expect(css).toMatch(/\.s1-chip-final,[\s\S]*\.s1-sub\s*\{\s*color:\s*var\(--text-secondary\);/);
+        expect(css).toMatch(/@media \(max-width: 479px\)\s*\{[\s\S]*\.s1-match-main\s*\{[^}]*flex-direction:\s*column/);
+        expect(css).toMatch(/@media \(max-width: 479px\)\s*\{[\s\S]*\.s1-match-names\s*\{[^}]*white-space:\s*normal/);
     });
 });

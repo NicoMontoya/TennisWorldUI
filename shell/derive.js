@@ -204,18 +204,22 @@ export function formatMatchWhen(match, timeZone, now) {
         if (dayText && clock) return `${dayText}, ${clock}`;
         return clock || dayText;
     }
-    return dayText;
+    return tbaFromDay(dayText);
+}
+
+function tbaFromDay(dayText) {
+    return dayText ? `${dayText} · Time TBA` : '';
 }
 
 export function formatTbaLabel(dateValue, timeZone, now) {
     const raw = String(dateValue || '').trim();
     if (!raw) return '';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return formatDayLabel(raw, now, timeZone);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return tbaFromDay(formatDayLabel(raw, now, timeZone));
     const prefixed = /^(\d{4}-\d{2}-\d{2})/.exec(raw);
-    if (prefixed && !raw.includes('T')) return formatDayLabel(prefixed[1], now, timeZone);
+    if (prefixed && !raw.includes('T')) return tbaFromDay(formatDayLabel(prefixed[1], now, timeZone));
     const parsed = Date.parse(raw);
     if (Number.isNaN(parsed)) return '';
-    return formatDayLabel(localDateISO(parsed, timeZone), now, timeZone);
+    return tbaFromDay(formatDayLabel(localDateISO(parsed, timeZone), now, timeZone));
 }
 
 function dayLabel(dateValue, timeZone) {
