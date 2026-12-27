@@ -547,15 +547,15 @@ document.addEventListener('DOMContentLoaded', () => {
             return cell;
         }
 
+        const shown = drawMatchDisplay(m);
+        const liveNow = shown ? shown.live : isLive;
         const row = document.createElement('div');
-        row.className = 'draw-row-flat ' + (isLive ? 'draw-row-live' : isDone ? 'draw-row-done' : isDelayed ? 'draw-row-delayed' : 'draw-row-upcoming');
+        row.className = 'draw-row-flat ' + (liveNow ? 'draw-row-live' : isDone ? 'draw-row-done' : isDelayed ? 'draw-row-delayed' : 'draw-row-upcoming');
         row.appendChild(addPlayer('draw-cell-p1', m.player1Name, m.player1Key, m.player1Seed, p1Won, isDone && !p1Won));
 
         const mid = document.createElement('div');
         mid.className = 'draw-cell-mid';
         const score = document.createElement('span');
-        const shown = drawMatchDisplay(m);
-        const liveNow = shown ? shown.live : isLive;
         if (shown && shown.kind !== 'other') {
             score.className = liveNow ? 'draw-badge draw-badge-live' : 'draw-badge draw-badge-last';
             const labelBit = document.createElement('span');
@@ -882,6 +882,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Score / status centre cell
         let center;
         const shown = drawMatchDisplay(m);
+        const liveNow = shown ? shown.live : isLive;
         if (shown && shown.kind !== 'other') {
             const cls = shown.live ? 'draw-badge draw-badge-live' : 'draw-badge draw-badge-last';
             const bits = [shown.label];
@@ -917,7 +918,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const p1Lost = isDone && !p1Won;
         const p2Lost = isDone && !p2Won;
 
-        return `<div class="draw-row-flat${isLive ? ' draw-row-live' : isDone ? ' draw-row-done' : isDelayed ? ' draw-row-delayed' : ' draw-row-upcoming'}">
+        return `<div class="draw-row-flat${liveNow ? ' draw-row-live' : isDone ? ' draw-row-done' : isDelayed ? ' draw-row-delayed' : ' draw-row-upcoming'}">
             <div class="draw-cell-p1">
                 ${seedBadge(m.player1Seed)}
                 ${playerSpan(m.player1Name, m.player1Key, p1Won, p1Lost)}

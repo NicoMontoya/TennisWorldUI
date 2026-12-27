@@ -208,6 +208,23 @@ describe('draws live scores', () => {
         expect(window.document.getElementById('drawViewSub').textContent).toMatch(/Scores updated/);
     });
 
+    it('drops the live row accent when the in-progress update is 25 minutes old', async () => {
+        defaultLive();
+        liveFetchedAt = new Date(Date.now() - 25 * 60 * 1000).toISOString();
+        const stale = await openPage('http://localhost/draws.html?tournamentKey=ta&season=2026&name=ATP%20Open&tour=ATP');
+        clickList(stale);
+        const staleRow = [...stale.document.querySelectorAll('.draw-row-flat')].find((row) => row.textContent.includes('Ada') && row.textContent.includes('Bea'));
+        expect(staleRow.className).not.toMatch(/draw-row-live/);
+        stale.close();
+
+        defaultLive();
+        liveFetchedAt = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+        const fresh = await openPage('http://localhost/draws.html?tournamentKey=ta&season=2026&name=ATP%20Open&tour=ATP');
+        clickList(fresh);
+        const freshRow = [...fresh.document.querySelectorAll('.draw-row-flat')].find((row) => row.textContent.includes('Ada') && row.textContent.includes('Bea'));
+        expect(freshRow.className).toMatch(/draw-row-live/);
+    });
+
     it('shows Last score when the live update is 11 minutes old', async () => {
         defaultLive();
         liveFetchedAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
