@@ -468,8 +468,8 @@ function renderToday(host, model) {
 function renderSchedule(host, model) {
     const schedule = model.schedule;
     host.appendChild(el('h1', 's1-title', 'Schedule'));
-    if (!model.sample && model.asOf && !model.updating) {
-        host.appendChild(el('p', 's1-note s1-time-muted', model.asOf));
+    if (!model.sample && schedule.scoresNote && !model.updating) {
+        host.appendChild(el('p', 's1-note s1-time-muted', schedule.scoresNote));
     }
     const segments = el('div', 's1-segment');
     segments.setAttribute('role', 'tablist');

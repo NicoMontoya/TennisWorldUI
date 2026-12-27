@@ -120,6 +120,13 @@ describe('shared live score age rule', () => {
             .toBe('Last score, Ada vs Bea, 6-4 3-2, as of 3:59 PM');
     });
 
+    it('clamps a future update time to now', () => {
+        const ahead = new Date(NOW + 60 * 1000).toISOString();
+        expect(ScoreAge.formatAsOf(ahead, ZONE, NOW)).toBe('as of 4:10 PM');
+        expect(ScoreAge.pageNote(ahead, NOW, ZONE)).toBe('Scores updated 4:10 PM');
+        expect(ScoreAge.formatAsOf(ahead, ZONE, NOW)).not.toBe('as of 4:11 PM');
+    });
+
     it('formats the page note for today, an earlier day, and a missing time', () => {
         expect(ScoreAge.pageNote('2026-12-24T14:10:00.000Z', NOW, ZONE)).toBe('Scores updated 2:10 PM');
         expect(ScoreAge.pageNote('2026-12-23T21:40:00.000Z', NOW, ZONE)).toBe('Scores updated Wed, Dec 23, 9:40 PM');
@@ -218,6 +225,82 @@ describe('shell rows follow the shared rule', () => {
         expect(row.detail).toBe('');
         expect(row.liveLabel).toBe('Live, Ada vs Bea');
         expect(row.liveLabel.endsWith(',')).toBe(false);
+    });
+
+    it('prints In play once and names it once for a screen reader', () => {
+        const eleven = new Date(NOW - 11 * 60 * 1000).toISOString();
+        const row = buildView({
+            data: {
+                mode: 'live',
+                now: NOW,
+                fetchedAt: eleven,
+                statusAsOf: eleven,
+                tourTimes: { ATP: eleven, WTA: eleven },
+                stale: false,
+                error: null,
+                neverHadData: false,
+                callsNetwork: true,
+                tournaments: [{ id: 't1', tour: 'ATP', name: 'Open', tier: 'ATP', tierClass: 'tour', surface: 'hard', startDate: '2026-12-24', endDate: '2026-12-24' }],
+                matches: [{
+                    id: 'm1', tournamentId: 't1', roundId: 12, roundName: 'Final',
+                    player1Id: 'p1', player2Id: 'p2', player1Seed: '', player2Seed: '',
+                    startsAtUtc: '2026-12-24T14:00:00.000Z', date: '2026-12-24',
+                    isLive: true, winnerId: null, finished: false, setScores: [], status: 'Live',
+                }],
+                players: [
+                    { id: 'p1', name: 'Ada', tour: 'ATP' },
+                    { id: 'p2', name: 'Bea', tour: 'ATP' },
+                ],
+                meetings: [],
+                gates: [],
+            },
+            route: parseLocation('/today', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        }).today.groups[0].rows[0];
+        expect(row.slot).toBe('In play');
+        expect(row.detail).toBe('');
+        expect(row.liveLabel).toBe('In play, Ada vs Bea, as of 3:59 PM');
+        expect(row.liveLabel.match(/In play/g)).toHaveLength(1);
+    });
+
+    it('prints No result yet once and names it once for a screen reader', () => {
+        const eleven = new Date(NOW - 11 * 60 * 1000).toISOString();
+        const row = buildView({
+            data: {
+                mode: 'live',
+                now: NOW,
+                fetchedAt: eleven,
+                statusAsOf: eleven,
+                tourTimes: { ATP: eleven, WTA: eleven },
+                stale: false,
+                error: null,
+                neverHadData: false,
+                callsNetwork: true,
+                tournaments: [{ id: 't1', tour: 'ATP', name: 'Open', tier: 'ATP', tierClass: 'tour', surface: 'hard', startDate: '2026-12-24', endDate: '2026-12-24' }],
+                matches: [{
+                    id: 'm1', tournamentId: 't1', roundId: 12, roundName: 'Final',
+                    player1Id: 'p1', player2Id: 'p2', player1Seed: '', player2Seed: '',
+                    startsAtUtc: '2026-12-24T03:00:00.000Z', date: '2026-12-24',
+                    isLive: true, winnerId: null, finished: false, setScores: [], status: 'Live',
+                }],
+                players: [
+                    { id: 'p1', name: 'Ada', tour: 'ATP' },
+                    { id: 'p2', name: 'Bea', tour: 'ATP' },
+                ],
+                meetings: [],
+                gates: [],
+            },
+            route: parseLocation('/today', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        }).today.groups[0].rows[0];
+        expect(row.slot).toBe('No result yet');
+        expect(row.detail).toBe('');
+        expect(row.liveLabel).toBe('No result yet, Ada vs Bea');
+        expect(row.liveLabel.match(/No result yet/g)).toHaveLength(1);
     });
 
     it('shows Live at 9 minutes and Last score at 11 minutes', () => {

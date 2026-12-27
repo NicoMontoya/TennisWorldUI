@@ -105,8 +105,15 @@
         return fmt.format(new Date(aMs)) === fmt.format(new Date(bMs));
     }
 
-    function formatAsOf(updateAt, timeZone) {
+    function shownClock(updateAt, now) {
         const t = parseTime(updateAt);
+        if (t == null) return null;
+        const nowMs = clockMs(now);
+        return t > nowMs ? nowMs : t;
+    }
+
+    function formatAsOf(updateAt, timeZone, now) {
+        const t = shownClock(updateAt, now);
         if (t == null) return '';
         return 'as of ' + formatClock(t, timeZone);
     }
@@ -121,11 +128,12 @@
         const t = parseTime(updateAt);
         if (t == null || isInvalidFuture(updateAt, now)) return NO_UPDATE_TEXT;
         const nowMs = clockMs(now);
-        const time = formatClock(t, timeZone);
-        if (sameLocalDay(t, nowMs, timeZone)) return 'Scores updated ' + time;
+        const shown = t > nowMs ? nowMs : t;
+        const time = formatClock(shown, timeZone);
+        if (sameLocalDay(shown, nowMs, timeZone)) return 'Scores updated ' + time;
         const opts = { weekday: 'short', month: 'short', day: 'numeric' };
         if (timeZone) opts.timeZone = timeZone;
-        const day = new Intl.DateTimeFormat('en-US', opts).format(new Date(t));
+        const day = new Intl.DateTimeFormat('en-US', opts).format(new Date(shown));
         return 'Scores updated ' + day + ', ' + time;
     }
 
@@ -141,7 +149,7 @@
         if (started != null && clockMs(now) - started > LAST_SCORE_HOLD_MS) {
             return { kind: 'no-result', live: false, label: 'No result yet', score: '', asOf: '', aria: '' };
         }
-        const asOf = isInvalidFuture(updateAt, now) ? '' : formatAsOf(updateAt, timeZone);
+        const asOf = isInvalidFuture(updateAt, now) ? '' : formatAsOf(updateAt, timeZone, now);
         if (score) {
             return { kind: 'last', live: false, label: 'Last score', score: score, asOf: asOf, aria: '' };
         }
@@ -152,8 +160,8 @@
         return displayFor(match, updateAt, now).live === true;
     }
 
-    function lastScoreAria(p1, p2, score, updateAt, timeZone) {
-        const asOf = formatAsOf(updateAt, timeZone);
+    function lastScoreAria(p1, p2, score, updateAt, timeZone, now) {
+        const asOf = formatAsOf(updateAt, timeZone, now);
         const bits = ['Last score', (p1 || 'Player') + ' vs ' + (p2 || 'Player')];
         if (score) bits.push(score);
         if (asOf) bits.push(asOf);

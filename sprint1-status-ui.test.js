@@ -267,6 +267,8 @@ describe('score age footnote', () => {
         expect(viewAt('/today', PHOENIX, older).today.scoresNote).toMatch(/^Scores updated /);
         expect(viewAt('/today', LONDON, exact).today.scoresNote).toMatch(/^Scores updated /);
         expect(viewAt('/today', PHOENIX, '').today.scoresNote).toMatch(/^Scores updated /);
+        expect(viewAt('/schedule', PHOENIX, older).schedule.scoresNote).toMatch(/^Scores updated /);
+        expect(viewAt('/schedule', PHOENIX, older).schedule.scoresNote).not.toMatch(/^as of /);
         expect(SCHEDULE_UPDATING).toBe('Schedule is updating. Check back soon.');
         expect(read('./shell/derive.js')).not.toMatch(/Scores may be a few minutes behind/);
     });

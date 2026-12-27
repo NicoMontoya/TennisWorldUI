@@ -835,18 +835,30 @@ document.addEventListener('DOMContentLoaded', () => {
         badge.hidden = false;
         if (shown && (shown.kind === 'last' || shown.kind === 'in-play')) {
             badge.className = 'smc-badge smc-badge-last';
-            if (label) label.textContent = shown.asOf ? shown.label + ' · ' + shown.asOf : shown.label;
+            if (label) label.textContent = shown.label;
+            let asOfNode = badge.querySelector('.smc-badge-asof');
+            if (shown.asOf) {
+                if (!asOfNode) {
+                    asOfNode = el('span', 'smc-badge-asof');
+                    badge.appendChild(asOfNode);
+                }
+                asOfNode.textContent = shown.asOf;
+            } else if (asOfNode) {
+                asOfNode.remove();
+            }
             const p1 = m.player1Name || 'Player';
             const p2 = m.player2Name || 'Player';
             const age = scoreAgeApi();
             if (shown.kind === 'last' && age) {
-                badge.setAttribute('aria-label', age.lastScoreAria(p1, p2, shown.score, livescoreFetchedAt));
+                badge.setAttribute('aria-label', age.lastScoreAria(p1, p2, shown.score, livescoreFetchedAt, undefined, Date.now()));
             } else {
                 badge.removeAttribute('aria-label');
             }
             return;
         }
         badge.removeAttribute('aria-label');
+        const staleAsOf = badge.querySelector('.smc-badge-asof');
+        if (staleAsOf) staleAsOf.remove();
         badge.className = 'smc-badge smc-badge-' + phase;
         if (label) label.textContent = statusText(m);
     }

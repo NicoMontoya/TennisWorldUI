@@ -183,7 +183,11 @@ function matchRow(match, tournament, players, route, now, timeZone, updateAt) {
             ? `Live, ${side1.name} vs ${side2.name}, ${liveScore}`
             : `Live, ${side1.name} vs ${side2.name}`;
     } else if (shown && shown.kind === 'last' && age) {
-        liveLabel = age.lastScoreAria(side1.name, side2.name, shown.score, updateAt, timeZone);
+        liveLabel = age.lastScoreAria(side1.name, side2.name, shown.score, updateAt, timeZone, now);
+    } else if (shown && (shown.kind === 'in-play' || shown.kind === 'no-result')) {
+        liveLabel = shown.asOf
+            ? `${shown.label}, ${side1.name} vs ${side2.name}, ${shown.asOf}`
+            : `${shown.label}, ${side1.name} vs ${side2.name}`;
     } else if (face.status === 'Live' && (!shown || shown.kind === 'other')) {
         liveLabel = liveScore
             ? `Live, ${side1.name} vs ${side2.name}, ${liveScore}`
@@ -207,9 +211,7 @@ function matchRow(match, tournament, players, route, now, timeZone, updateAt) {
         asOfLine: shown && shown.asOf ? shown.asOf : '',
         slot: shown && shown.kind !== 'other' ? shown.label : face.slot,
         slotKind: shown && shown.live ? 'live' : (shown && shown.kind !== 'other' ? 'last' : face.slotKind),
-        detail: shown && shown.kind === 'live'
-            ? shown.score
-            : (shown && shown.kind !== 'other' ? (shown.score || shown.label) : face.detail),
+        detail: shown && shown.kind !== 'other' ? shown.score : face.detail,
         picksLocked: !timed,
         startLabel: local ? local.label : tba,
         surface: tournament.surface,
@@ -546,6 +548,9 @@ function scheduleModel(data, route, now, timeZone, players) {
         lowerHeading: LOWER_TIER_HEADING,
         seasonOver,
         empty,
+        scoresNote: data.mode === 'sample'
+            ? ''
+            : scoresBehindNote(data.statusAsOf || data.fetchedAt, now, timeZone),
     };
 }
 

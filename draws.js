@@ -558,10 +558,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const liveNow = shown ? shown.live : isLive;
         if (shown && shown.kind !== 'other') {
             score.className = liveNow ? 'draw-badge draw-badge-live' : 'draw-badge draw-badge-last';
-            const bits = [shown.label];
-            if (shown.score) bits.push(shown.score);
-            if (shown.asOf) bits.push(shown.asOf);
-            score.textContent = bits.join(' · ');
+            const labelBit = document.createElement('span');
+            labelBit.className = 'draw-badge-label';
+            labelBit.textContent = shown.label;
+            score.appendChild(labelBit);
+            if (shown.score) {
+                score.appendChild(document.createTextNode(' · '));
+                const scoreBit = document.createElement('span');
+                scoreBit.className = 'draw-badge-score';
+                scoreBit.textContent = shown.score;
+                score.appendChild(scoreBit);
+            }
+            if (shown.asOf) {
+                score.appendChild(document.createTextNode(' · '));
+                const asOfBit = document.createElement('span');
+                asOfBit.className = 'draw-asof';
+                asOfBit.textContent = shown.asOf;
+                score.appendChild(asOfBit);
+            }
         } else if (isLive) {
             score.className = 'draw-badge draw-badge-live';
             const setStr = m.setScores && m.setScores.length && typeof formatSetScores === 'function' ? formatSetScores(m.setScores) : '';
