@@ -1,6 +1,7 @@
 // Same-origin schedule feed for the Sprint 1 shell.
-// GETs /api/fixtures and /api/livescore only. No other endpoints.
+// GETs the two tour fixture feeds and the two livescore feeds only.
 // Fixture rows are not stored in the browser. Strings stay data.
+// Tour comes from the request that returned the row, not from the event name.
 
 import {
     SCHEDULE_UPDATING,
@@ -11,11 +12,10 @@ import {
 import { RELEASE_GATES } from './dataSource.js';
 import '../scoreAge.js';
 
-export const FIXTURES_PATH = '/api/fixtures';
 export const FIXTURES_PATHS = ['/api/fixtures?tour=ATP', '/api/fixtures?tour=WTA'];
 export const LIVESCORE_PATHS = ['/api/livescore?tour=ATP', '/api/livescore?tour=WTA'];
 
-const ALLOWED = [/^\/api\/fixtures(?:\?tour=(?:ATP|WTA))?$/, /^\/api\/livescore\?tour=(ATP|WTA)$/];
+const ALLOWED = [/^\/api\/fixtures\?tour=(ATP|WTA)$/, /^\/api\/livescore\?tour=(ATP|WTA)$/];
 const FINISHED = new Set(['finished', 'ended', 'retired', 'walkover']);
 
 export function routeToken(value) {
@@ -102,8 +102,9 @@ function tournamentTier(rows) {
 function playerRecord(players, key, name, tour) {
     const id = routeToken(key);
     if (!id) return null;
-    if (!players.has(id)) {
-        players.set(id, {
+    const mapKey = `${tour}:${id}`;
+    if (!players.has(mapKey)) {
+        players.set(mapKey, {
             id,
             tour,
             name: String(name || '').trim(),
@@ -115,8 +116,8 @@ function playerRecord(players, key, name, tour) {
             surfaces: null,
             career: [],
         });
-    } else if (name && !players.get(id).name) {
-        players.get(id).name = String(name).trim();
+    } else if (name && !players.get(mapKey).name) {
+        players.get(mapKey).name = String(name).trim();
     }
     return id;
 }
@@ -125,11 +126,18 @@ function emptyDataset() {
     return { tournaments: [], matches: [], players: [], meetings: [] };
 }
 
+function rowTour(row) {
+    const tour = String(row && row.tour || '').trim().toUpperCase();
+    return tour === 'ATP' || tour === 'WTA' ? tour : '';
+}
+
 export function normalizeFixtures(fixtureRows, liveRows) {
     const liveByKey = new Map();
     (liveRows || []).forEach((row) => {
         if (!row || row.matchKey == null) return;
-        liveByKey.set(String(row.matchKey), row);
+        const tour = rowTour(row);
+        if (!tour) return;
+        liveByKey.set(`${tour}:${String(row.matchKey)}`, row);
     });
 
     const tournaments = new Map();
@@ -142,8 +150,9 @@ export function normalizeFixtures(fixtureRows, liveRows) {
         const tournamentId = routeToken(row.tournamentKey) || routeToken(row.tournamentName);
         if (!id || !tournamentId) return;
         const tier = readTier(row);
-        const tour = deriveTour(row);
-        const live = liveByKey.get(String(row.matchKey));
+        const tour = rowTour(row);
+        if (!tour) return;
+        const live = liveByKey.get(`${tour}:${id}`);
         let status = knownMatchStatus(row.status);
         const liveStatus = knownMatchStatus(live && live.status);
         if ((status === '' || status === 'Not Started') && liveStatus && liveStatus !== 'Not Started') {
@@ -164,8 +173,9 @@ export function normalizeFixtures(fixtureRows, liveRows) {
         const p2 = playerRecord(players, row.player2Key, row.player2Name, tour);
         const winner = winnerKey(live) || winnerKey(row);
 
-        if (!tournaments.has(tournamentId)) {
-            tournaments.set(tournamentId, {
+        const tournamentKey = `${tour}:${tournamentId}`;
+        if (!tournaments.has(tournamentKey)) {
+            tournaments.set(tournamentKey, {
                 id: tournamentId,
                 tour,
                 name: String(row.tournamentName || '').trim(),
@@ -178,7 +188,7 @@ export function normalizeFixtures(fixtureRows, liveRows) {
                 rows: [],
             });
         }
-        const tournament = tournaments.get(tournamentId);
+        const tournament = tournaments.get(tournamentKey);
         tournament.rows.push(row);
         if (day && (!tournament.startDate || day < tournament.startDate)) tournament.startDate = day;
         if (day && (!tournament.endDate || day > tournament.endDate)) tournament.endDate = day;
@@ -187,6 +197,7 @@ export function normalizeFixtures(fixtureRows, liveRows) {
         matches.push({
             id,
             tournamentId,
+            tour,
             roundId: Number.isFinite(Number(row.roundId)) ? Number(row.roundId) : null,
             roundName: row.round == null ? '' : String(row.round),
             slotIndex: index,
@@ -291,21 +302,43 @@ async function readApi(fetchImpl, url) {
 export async function loadLiveFeed(options = {}) {
     const fetchImpl = options.fetchImpl || globalThis.fetch;
     const now = Number.isFinite(options.now) ? options.now : Date.now();
-    const fixtures = await readApi(fetchImpl, FIXTURES_PATH);
+    const fixtureParts = await Promise.all(FIXTURES_PATHS.map((path) => readApi(fetchImpl, path)));
     const liveParts = await Promise.all(LIVESCORE_PATHS.map((path) => readApi(fetchImpl, path)));
-    const liveRows = liveParts.reduce((acc, part) => acc.concat(part.ok ? part.rows : []), []);
+    const fixtureRows = [];
+    fixtureParts.forEach((part, index) => {
+        if (!part.ok) return;
+        const tour = index === 0 ? 'ATP' : 'WTA';
+        part.rows.forEach((row) => {
+            if (!row) return;
+            fixtureRows.push({ ...row, tour });
+        });
+    });
+    const liveRows = [];
+    liveParts.forEach((part, index) => {
+        if (!part.ok) return;
+        const tour = index === 0 ? 'ATP' : 'WTA';
+        part.rows.forEach((row) => {
+            if (!row) return;
+            liveRows.push({ ...row, tour });
+        });
+    });
     const tourTimes = {
-        ATP: (liveParts[0] && liveParts[0].statusAsOf) || fixtures.statusAsOf || '',
-        WTA: (liveParts[1] && liveParts[1].statusAsOf) || fixtures.statusAsOf || '',
+        ATP: (liveParts[0] && liveParts[0].statusAsOf) || (fixtureParts[0] && fixtureParts[0].statusAsOf) || '',
+        WTA: (liveParts[1] && liveParts[1].statusAsOf) || (fixtureParts[1] && fixtureParts[1].statusAsOf) || '',
     };
     const fetchedAt = chooseFetchedAt(
-        [tourTimes.ATP, tourTimes.WTA, fixtures.fetchedAtHeader, fixtures.statusAsOf],
+        [tourTimes.ATP, tourTimes.WTA]
+            .concat(fixtureParts.map((part) => part.fetchedAtHeader))
+            .concat(fixtureParts.map((part) => part.statusAsOf))
+            .concat(liveParts.map((part) => part.fetchedAtHeader)),
+        now,
     );
-    const dataset = fixtures.ok ? normalizeFixtures(fixtures.rows, liveRows) : emptyDataset();
+    const anyFixtures = fixtureParts.some((part) => part.ok);
+    const dataset = anyFixtures ? normalizeFixtures(fixtureRows, liveRows) : emptyDataset();
     const feed = {
-        ok: fixtures.ok && dataset.matches.length > 0,
+        ok: anyFixtures && dataset.matches.length > 0,
         fetchedAt,
-        statusAsOf: tourTimes.ATP || tourTimes.WTA || fixtures.statusAsOf || '',
+        statusAsOf: tourTimes.ATP || tourTimes.WTA || '',
         tourTimes,
         dataset,
     };
