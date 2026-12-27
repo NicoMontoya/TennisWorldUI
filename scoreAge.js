@@ -111,9 +111,15 @@
         return 'as of ' + formatClock(t, timeZone);
     }
 
+    function isInvalidFuture(updateAt, now) {
+        const t = parseTime(updateAt);
+        if (t == null) return false;
+        return t - clockMs(now) > FUTURE_SKEW_MS;
+    }
+
     function pageNote(updateAt, now, timeZone) {
         const t = parseTime(updateAt);
-        if (t == null) return NO_UPDATE_TEXT;
+        if (t == null || isInvalidFuture(updateAt, now)) return NO_UPDATE_TEXT;
         const nowMs = clockMs(now);
         const time = formatClock(t, timeZone);
         if (sameLocalDay(t, nowMs, timeZone)) return 'Scores updated ' + time;
@@ -133,9 +139,9 @@
         }
         const started = startMs(match);
         if (started != null && clockMs(now) - started > LAST_SCORE_HOLD_MS) {
-            return { kind: 'no-result', live: false, label: 'No result yet', score: '', asOf: '', aria: '' };
+            return { kind: 'no-result', live: false, label: 'Awaiting score', score: '', asOf: '', aria: '' };
         }
-        const asOf = formatAsOf(updateAt, timeZone);
+        const asOf = isInvalidFuture(updateAt, now) ? '' : formatAsOf(updateAt, timeZone);
         if (score) {
             return { kind: 'last', live: false, label: 'Last score', score: score, asOf: asOf, aria: '' };
         }

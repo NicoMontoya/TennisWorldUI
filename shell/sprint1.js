@@ -63,6 +63,7 @@ let liveAccount = null;
 let sessionStarted = false;
 let cooldownTimer = null;
 let livePicks = idleBoard();
+let picksSignedOutAfterSave = false;
 let samplePicksState = null;
 let lockTimer = null;
 let matchupToken = 0;
@@ -219,6 +220,7 @@ function applyUser(user) {
         follows: member ? followsFromUser(user) : [],
         pending: false,
     };
+    if (member) picksSignedOutAfterSave = false;
 }
 
 function accountActions() {
@@ -308,6 +310,7 @@ async function runSignOut() {
     accountUi.tab = 'invite';
     liveAccount = blankAccount('signed-out');
     livePicks = idleBoard();
+    picksSignedOutAfterSave = false;
     samplePicksState = null;
     paint();
 }
@@ -417,7 +420,6 @@ function renderGroupList(host, groups) {
         const title = el('h3', 's1-group-title');
         title.appendChild(link('s1-group-link', group.name, group.href, 'view'));
         host.appendChild(title);
-        if (group.heading) host.appendChild(el('p', 's1-note s1-live-heading', group.heading));
         const list = el('div', 's1-rows');
         (group.rows || []).forEach((row) => list.appendChild(renderMatch(row)));
         host.appendChild(list);
@@ -716,6 +718,7 @@ function renderPicksScreen(host, account, route) {
     renderPicks(host, {
         status: account.status,
         sampleNote: account.sampleNote,
+        signedOutAfterSave: picksSignedOutAfterSave,
         ...presented,
     });
 }
@@ -730,7 +733,7 @@ function kickPicks(account) {
     if (livePicks.phase === 'loading' || livePicks.phase === 'ready' || livePicks.phase === 'error') return;
     livePicks = { ...livePicks, phase: 'loading' };
     loadMemberPicks().then((result) => {
-        if (!liveAccount || liveAccount.status !== 'member') return;
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
         if (result.auth === 'signed-out') {
             liveAccount = blankAccount('signed-out');
             livePicks = idleBoard();
@@ -744,6 +747,7 @@ function kickPicks(account) {
         }
         paint();
     }).catch(() => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
         livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR };
         paint();
     });
@@ -759,11 +763,13 @@ function submitPick(matchKey, playerKey) {
     paint();
     if (!next.request || account.sampleSession || !shouldFetchPicks(account)) return;
     const pending = next.request;
-    savePick(pending.matchKey, pending.playerKey).then((result) => {
+    savePick(pending.matchKey, pending.playerKey, pending.tour).then((result) => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
         const reduced = reducePicks(livePicks, actionFromSave(pending, result));
         if (reduced.state.auth === 'signed-out') {
             liveAccount = blankAccount('signed-out');
             livePicks = idleBoard();
+            picksSignedOutAfterSave = true;
         } else if (reduced.state.auth === 'guest') {
             liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
             livePicks = idleBoard();
@@ -772,6 +778,7 @@ function submitPick(matchKey, playerKey) {
         }
         paint();
     }).catch(() => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
         livePicks = reducePicks(livePicks, actionFromSave(pending, { network: true, status: 0 })).state;
         paint();
     });

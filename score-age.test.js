@@ -35,7 +35,10 @@ describe('shared live score age rule', () => {
         expect(ScoreAge.displayFor(liveMatch(), oneAhead, NOW, ZONE).label).toBe('Live');
         expect(ScoreAge.isFresh(sixAhead, NOW)).toBe(false);
         expect(ScoreAge.displayFor(liveMatch(), sixAhead, NOW, ZONE).label).toBe('Last score');
+        expect(ScoreAge.displayFor(liveMatch(), sixAhead, NOW, ZONE).live).toBe(false);
+        expect(ScoreAge.pageNote(sixAhead, NOW, ZONE)).toBe("Scores haven't been updated yet.");
         expect(ScoreAge.isFresh(threeDays, NOW)).toBe(false);
+        expect(ScoreAge.pageNote(threeDays, NOW, ZONE)).toBe("Scores haven't been updated yet.");
         expect(ScoreAge.isFresh(tenOld, NOW)).toBe(true);
         expect(ScoreAge.displayFor(liveMatch(), tenOld, NOW, ZONE).label).toBe('Live');
     });
@@ -87,12 +90,12 @@ describe('shared live score age rule', () => {
         expect(ScoreAge.displayFor({ status: 'Cancelled', isLive: true }, old, NOW).kind).toBe('other');
     });
 
-    it('uses No result yet 12 hours after the start', () => {
+    it('uses Awaiting score 12 hours after the start', () => {
         const old = new Date(NOW - 11 * 60 * 1000).toISOString();
         const shown = ScoreAge.displayFor(liveMatch({
             startsAtUtc: '2026-12-24T03:00:00.000Z',
         }), old, NOW, ZONE);
-        expect(shown.label).toBe('No result yet');
+        expect(shown.label).toBe('Awaiting score');
     });
 
     it('builds the Last score screen reader label', () => {
@@ -107,11 +110,12 @@ describe('shared live score age rule', () => {
         expect(ScoreAge.pageNote('', NOW, ZONE)).toBe("Scores haven't been updated yet.");
     });
 
-    it('names the section Live or In play at last update', () => {
+    it('does not use a tournament heading for live or older scores', () => {
         const nine = new Date(NOW - 9 * 60 * 1000).toISOString();
         const eleven = new Date(NOW - 11 * 60 * 1000).toISOString();
-        expect(ScoreAge.sectionHeading([liveMatch()], nine, NOW)).toBe('Live');
-        expect(ScoreAge.sectionHeading([liveMatch()], eleven, NOW)).toBe('In play at last update');
+        expect(ScoreAge.displayFor(liveMatch(), nine, NOW, ZONE).label).toBe('Live');
+        expect(ScoreAge.displayFor(liveMatch(), eleven, NOW, ZONE).label).toBe('Last score');
+        expect(ScoreAge.displayFor(liveMatch(), eleven, NOW, ZONE).asOf).toMatch(/^as of /);
     });
 
     it('rechecks on a 30 second timer and removes the old banner copy', () => {
@@ -124,7 +128,7 @@ describe('shared live score age rule', () => {
         expect(read('./scores.js')).toMatch(/function gameText\(\) \{\s*return '';/);
         expect(read('./shell/picks.js')).toMatch(/locked/);
         expect(read('./sw.js')).toMatch(/'\/scoreAge\.js'/);
-        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v59'/);
+        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v63'/);
     });
 });
 
@@ -209,7 +213,54 @@ describe('shell rows follow the shared rule', () => {
         expect(old.slot).toBe('Last score');
         expect(old.asOfLine).toMatch(/^as of /);
         expect(old.liveLabel).toMatch(/^Last score, Ada vs Bea, 6-4 3-2, as of /);
-        expect(view(eleven).today.groups[0].heading).toBe('In play at last update');
+        expect(view(eleven).today.groups[0].heading).toBe('');
+    });
+
+    it('orders Last score before Awaiting score', () => {
+        const eleven = new Date(NOW - 11 * 60 * 1000).toISOString();
+        const built = buildView({
+            data: {
+                mode: 'live',
+                now: NOW,
+                fetchedAt: eleven,
+                statusAsOf: eleven,
+                tourTimes: { ATP: eleven, WTA: eleven },
+                stale: false,
+                error: null,
+                neverHadData: false,
+                callsNetwork: true,
+                tournaments: [{ id: 't1', tour: 'ATP', name: 'Open', tier: 'ATP', tierClass: 'tour', surface: 'hard', startDate: '2026-12-24', endDate: '2026-12-24' }],
+                matches: [
+                    {
+                        id: 'await', tournamentId: 't1', roundId: 12, roundName: 'Final',
+                        player1Id: 'p1', player2Id: 'p2', player1Seed: '', player2Seed: '',
+                        startsAtUtc: '2026-12-24T03:00:00.000Z', date: '2026-12-24',
+                        isLive: true, winnerId: null, finished: false, setScores: ['6-4'], status: 'Live',
+                    },
+                    {
+                        id: 'last', tournamentId: 't1', roundId: 12, roundName: 'Final',
+                        player1Id: 'p1', player2Id: 'p2', player1Seed: '', player2Seed: '',
+                        startsAtUtc: '2026-12-24T14:00:00.000Z', date: '2026-12-24',
+                        isLive: true, winnerId: null, finished: false, setScores: ['6-4', '3-2'], status: 'Live',
+                    },
+                ],
+                players: [
+                    { id: 'p1', name: 'Ada', tour: 'ATP' },
+                    { id: 'p2', name: 'Bea', tour: 'ATP' },
+                ],
+                meetings: [],
+                gates: [],
+            },
+            route: parseLocation('/today', ''),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const rows = built.today.groups[0].rows;
+        expect(rows.map((row) => row.id)).toEqual(['last', 'await']);
+        expect(rows[0].slot).toBe('Last score');
+        expect(rows[1].slot).toBe('Awaiting score');
+        expect(rows[0].asOfLine).toMatch(/^as of /);
     });
 
     it('keeps ATP and WTA times separate', () => {

@@ -275,14 +275,35 @@ function renderOpen(host, model) {
         host.appendChild(el('p', 's1-error', model.loadError));
         return;
     }
+    if (model.countingPauseNotice) {
+        const pause = el('p', 's1-note', model.countingPauseNotice);
+        pause.setAttribute('role', 'status');
+        host.appendChild(pause);
+    }
+    if (model.openNotice) {
+        const notice = el('p', 's1-note', model.openNotice);
+        notice.setAttribute('role', 'status');
+        host.appendChild(notice);
+    }
     if (!model.groups || !model.groups.length) {
-        host.appendChild(el('p', 's1-empty', model.emptyOpen || PICKS_COPY.emptyOpen));
+        if (model.someHiddenNotice) {
+            const hidden = el('p', 's1-note', model.someHiddenNotice);
+            hidden.setAttribute('role', 'status');
+            host.appendChild(hidden);
+        } else if (!model.openNotice) {
+            host.appendChild(el('p', 's1-empty', model.emptyOpen || PICKS_COPY.emptyOpen));
+        }
         return;
     }
     (model.groups || []).forEach((group) => {
         host.appendChild(el('h2', 's1-group-title', group.name || ''));
         (group.matches || []).forEach((match) => host.appendChild(renderMatchCard(match)));
     });
+    if (model.someHiddenNotice) {
+        const hidden = el('p', 's1-note', model.someHiddenNotice);
+        hidden.setAttribute('role', 'status');
+        host.appendChild(hidden);
+    }
 }
 
 function renderMatchCard(match) {
@@ -384,6 +405,12 @@ function renderBoard(host, model) {
         host.appendChild(el('p', 's1-error', model.loadError));
         return;
     }
+    if (board.notice) {
+        const notice = el('p', 's1-note', board.notice);
+        notice.setAttribute('role', 'status');
+        host.appendChild(notice);
+        return;
+    }
     if (!board.rows || !board.rows.length) {
         host.appendChild(el('p', 's1-empty', board.empty || PICKS_COPY.emptyBoard));
         return;
@@ -433,6 +460,17 @@ export function renderPicks(host, model) {
         if ((state.segment || 'open') === 'mine') renderMine(host, state);
         else if (state.segment === 'leaders') renderBoard(host, state);
         else renderOpen(host, state);
+        return;
+    }
+    if (state.signedOutAfterSave) {
+        const card = el('section', 's1-account s1-teaser');
+        card.appendChild(el('p', 's1-teaser', "You're signed out. Sign in to save your pick."));
+        const link = el('a', 's1-pick s1-hit', 'Sign in');
+        link.href = '/me';
+        link.setAttribute('href', '/me');
+        link.setAttribute('data-nav', 'view');
+        card.appendChild(link);
+        host.appendChild(card);
         return;
     }
     const card = el('section', 's1-account s1-teaser');

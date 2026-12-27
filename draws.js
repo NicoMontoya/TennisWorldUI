@@ -193,8 +193,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function buildAccordion(year) {
         const container = document.getElementById('calMonths');
         const strip     = document.getElementById('calMonthStrip');
-        container.innerHTML = '';
-        strip.innerHTML     = '';
+        container.replaceChildren();
+        strip.replaceChildren();
 
         const today        = new Date();
         const currentMonth = today.getMonth() + 1;
@@ -272,7 +272,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!body) return;
 
         // Show loading state
-        body.innerHTML = '<div class="cal-month-loading">Loading…</div>';
+        body.replaceChildren();
+        const loading = document.createElement('div');
+        loading.className = 'cal-month-loading';
+        loading.textContent = 'Loading…';
+        body.appendChild(loading);
         monthCache[cacheKey] = 'loading';
 
         // Build date range: full month + 3-day buffer on each side
@@ -301,13 +305,18 @@ document.addEventListener('DOMContentLoaded', () => {
             monthCache[cacheKey] = tournaments;
 
             if (!tournaments.length) {
-                body.innerHTML = '<div class="cal-month-empty">No events this month.</div>';
+                body.replaceChildren();
+                const empty = document.createElement('div');
+                empty.className = 'cal-month-empty';
+                empty.textContent = 'No events this month.';
+                body.appendChild(empty);
                 if (countEl) countEl.textContent = '';
                 return;
             }
 
             if (countEl) countEl.textContent = `${tournaments.length} event${tournaments.length !== 1 ? 's' : ''}`;
-            body.innerHTML = tournaments.map(t => renderTournamentCard(t)).join('');
+            body.replaceChildren();
+            tournaments.forEach(t => body.appendChild(renderTournamentCard(t)));
 
             if (typeof TW !== 'undefined' && TW.bindStarButtons) TW.bindStarButtons(body);
 
@@ -319,7 +328,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (err) {
             monthCache[cacheKey] = 'error';
-            body.innerHTML = '<div class="cal-month-empty">No data available for this period.</div>';
+            body.replaceChildren();
+            const failed = document.createElement('div');
+            failed.className = 'cal-month-empty';
+            failed.textContent = 'No data available for this period.';
+            body.appendChild(failed);
             if (countEl) countEl.textContent = '';
             console.warn(`Month load failed (${year}-${month}):`, err.message);
         }
@@ -512,10 +525,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const cell = document.createElement('div');
             cell.className = cellClass;
             const n = Number(seed);
-            if (Number.isFinite(n) && n > 0) {
+            const seedText = seed == null || seed === '' ? '' : (Number.isFinite(n) && n > 0 ? String(Math.trunc(n)) : String(seed));
+            if (seedText) {
                 const pill = document.createElement('span');
                 pill.className = 'draw-seed-pill';
-                pill.textContent = String(Math.trunc(n));
+                pill.textContent = seedText;
                 cell.appendChild(pill);
             }
             const span = document.createElement('span');
@@ -640,7 +654,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        wrapEl.innerHTML = '';
+        wrapEl.replaceChildren();
 
         const drawToRender = drawOverride || currentDrawRounds;
 
@@ -680,7 +694,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let bracketMakerCtl = null;
     function mountBracketMaker() {
         const host = document.getElementById('bracketControls');
-        if (host) host.innerHTML = '';
+        if (host) host.replaceChildren();
         bracketMakerCtl = null;
         if (!host || currentDrawIsRR || typeof TW === 'undefined' || !TW.BracketMaker) {
             return;
@@ -712,7 +726,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ? currentDrawRounds
             : [round];
 
-        let html = '';
+        wrapEl.replaceChildren();
         const orderedMatches = []; // flat, in the same order rows are emitted
         for (const r of roundsToShow) {
             const matches = r.matches || [];
@@ -731,19 +745,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const all = [...live, ...delayed, ...finished, ...upcoming];
             orderedMatches.push(...all);
-            const summary = `<div class="draw-round-summary">
-                ${finished.length} completed
-                ${live.length ? `· <span class="draw-live-inline">${live.length} live</span>` : ''}
-                ${delayed.length ? `· ${delayed.length} delayed` : ''}
-                · ${upcoming.length} upcoming
-                · ${all.length} total
-            </div>`;
-
-            html += summary + '<div class="draw-list">' + all.map(m => renderDrawRow(m)).join('') + '</div>';
+            const summary = document.createElement('div');
+            summary.className = 'draw-round-summary';
+            const summaryBits = [finished.length + ' completed'];
+            if (live.length) summaryBits.push(live.length + ' live');
+            if (delayed.length) summaryBits.push(delayed.length + ' delayed');
+            summaryBits.push(upcoming.length + ' upcoming');
+            summaryBits.push(all.length + ' total');
+            summary.textContent = summaryBits.join(' · ');
+            const list = document.createElement('div');
+            list.className = 'draw-list';
+            all.forEach(m => list.appendChild(buildFlatRow(m)));
+            wrapEl.appendChild(summary);
+            wrapEl.appendChild(list);
         }
 
-        if (!html) html = '<p class="draw-empty">No matches in this round yet.</p>';
-        wrapEl.innerHTML = html;
+        if (!wrapEl.childNodes.length) {
+            const emptyRound = document.createElement('p');
+            emptyRound.className = 'draw-empty';
+            emptyRound.textContent = 'No matches in this round yet.';
+            wrapEl.appendChild(emptyRound);
+        }
 
         // ── Win-probability bars (ADDITIVE, post-primary-render) ──────────────
         // Hidden while the shared model display switch is off: no host, no
@@ -1185,9 +1207,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (subEl)   subEl.textContent   = 'Loading…';
 
         // Reset controls
-        document.getElementById('roundTabs').innerHTML        = '';
-        document.getElementById('roundMatchesWrap').innerHTML =
-            '<div class="draw-loading"><span>Loading draw…</span></div>';
+        document.getElementById('roundTabs').replaceChildren();
+        const loadingDraw = document.createElement('div');
+        loadingDraw.className = 'draw-loading';
+        const loadingLabel = document.createElement('span');
+        loadingLabel.textContent = 'Loading draw…';
+        loadingDraw.appendChild(loadingLabel);
+        document.getElementById('roundMatchesWrap').replaceChildren(loadingDraw);
 
         try {
             const fetched = await apiFetch(`/api/draws?tournamentKey=${tournamentKey}&season=${season}&tour=${tour}`, { includeResponse: true });
@@ -1196,8 +1222,10 @@ document.addEventListener('DOMContentLoaded', () => {
             currentDrawRounds = rounds;
 
             if (!rounds.length) {
-                document.getElementById('roundMatchesWrap').innerHTML =
-                    '<p class="draw-empty">No draw data available yet — check back once the tournament begins.</p>';
+                const emptyDraw = document.createElement('p');
+                emptyDraw.className = 'draw-empty';
+                emptyDraw.textContent = 'No draw data available yet — check back once the tournament begins.';
+                document.getElementById('roundMatchesWrap').replaceChildren(emptyDraw);
                 return;
             }
 
@@ -1222,7 +1250,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Tear down any prior bracket-maker before (re)building controls.
             if (typeof TW !== 'undefined' && TW.BracketMaker) TW.BracketMaker.teardown();
             const bmHost = document.getElementById('bracketControls');
-            if (bmHost) bmHost.innerHTML = '';
+            if (bmHost) bmHost.replaceChildren();
 
             if (currentDrawIsRR) {
                 // Round Robin: show round tabs for flat-list navigation
@@ -1303,9 +1331,20 @@ document.addEventListener('DOMContentLoaded', () => {
             startDrawLivePoll();
 
         } catch (err) {
-            document.getElementById('roundMatchesWrap').innerHTML =
-                errorCardHTML('Could not load draw.', 'window._retryDraw');
-            window._retryDraw = () => openDraw(tournamentKey, tournamentName, season);
+            const errorCard = document.createElement('div');
+            errorCard.className = 'error-card';
+            errorCard.setAttribute('role', 'alert');
+            const errorMsg = document.createElement('span');
+            errorMsg.className = 'error-card-msg';
+            errorMsg.textContent = 'Could not load draw.';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'error-retry-btn';
+            retry.textContent = 'Try again';
+            retry.addEventListener('click', () => openDraw(tournamentKey, tournamentName, season));
+            errorCard.appendChild(errorMsg);
+            errorCard.appendChild(retry);
+            document.getElementById('roundMatchesWrap').replaceChildren(errorCard);
             console.warn('Draw load failed:', err.message);
         }
     }
