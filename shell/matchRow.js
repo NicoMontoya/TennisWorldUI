@@ -6,7 +6,7 @@ export function chipModifier(kind) {
     if (kind === 'last') return 'last';
     if (kind === 'delayed') return 'delayed';
     if (kind === 'scheduled') return 'scheduled';
-    if (kind === 'final' || kind === 'walkover' || kind === 'cancelled') return 'final';
+    if (kind === 'final' || kind === 'walkover' || kind === 'cancelled' || kind === 'awaiting' || kind === 'noresult') return 'final';
     return 'none';
 }
 

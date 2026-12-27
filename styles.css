@@ -4882,6 +4882,7 @@ html[data-theme="dark"]       .nav-theme-toggle .icon-sun  { display: block; }
     font-family: var(--font-sans);
     font-size: 0.75rem;
     color: var(--text-muted);
+    opacity: 1;
     white-space: nowrap;
     flex-shrink: 0;
 }
@@ -6468,6 +6469,7 @@ html[data-theme="dark"]       .nav-theme-toggle .icon-sun  { display: block; }
 .h2h-pred-title {
     font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em;
     color: var(--text-muted); margin: 0 0 0.5rem;
+    opacity: 1;
 }
 .h2h-pred-note {
     margin: 0;
@@ -7037,6 +7039,7 @@ html[data-theme="dark"]       .nav-theme-toggle .icon-sun  { display: block; }
     gap: 0.4rem;
     white-space: nowrap;
     color: var(--text-muted) !important;
+    opacity: 1;
     font-size: 0.72rem !important;
 }
 

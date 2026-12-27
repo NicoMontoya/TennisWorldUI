@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { describe, it, expect } from 'vitest';
 
@@ -11,7 +11,6 @@ const drawsHtml = read('./draws.html');
 const h2hSrc = read('./h2h.js');
 const analyticsHtml = read('./analytics.html');
 const makerSrc = read('./components/BracketMaker.js');
-const autofillSrc = read('./components/BracketAutofill.js');
 const swSrc = read('./sw.js');
 
 const NOTICE = "We're still testing our win estimates, so they're hidden for now.";
@@ -506,15 +505,8 @@ describe('draws and bracket maker display paths', () => {
 });
 
 describe('remaining /api/predict callers and page copy', () => {
-    it('leaves BracketAutofill as the only remaining predict caller', () => {
-        const files = [
-            ['./components/ProbBar.js', probSrc],
-            ['./draws.js', drawsSrc],
-            ['./h2h.js', h2hSrc],
-            ['./components/BracketMaker.js', makerSrc],
-            ['./components/BracketAutofill.js', autofillSrc],
-        ];
-        expect(autofillSrc).toMatch(/apiFetch\('\/api\/predict\?'/);
+    it('keeps predict calls behind the display switch and does not load BracketAutofill', () => {
+        expect(existsSync(new URL('./components/BracketAutofill.js', import.meta.url))).toBe(false);
         expect(probSrc).toMatch(/if \(!isDisplayEnabled\(\)\) return null;/);
         expect(probSrc).toMatch(/\/api\/predict/);
         expect(drawsSrc).toMatch(/if \(!modelWinDisplayOn\(\)\) return;/);
@@ -522,6 +514,7 @@ describe('remaining /api/predict callers and page copy', () => {
         expect(makerSrc).toMatch(/if \(!displayOn\)/);
         expect(drawsHtml).not.toMatch(/BracketAutofill/);
         expect(makerSrc).not.toMatch(/BracketAutofill|Fill with model/);
+        expect(swSrc).not.toMatch(/BracketAutofill/);
         expect(drawsSrc).not.toMatch(/apiFetch\('\/api\/predict/);
         expect(h2hSrc).not.toMatch(/apiFetch\('\/api\/predict/);
         expect(makerSrc).not.toMatch(/apiFetch\('\/api\/predict/);

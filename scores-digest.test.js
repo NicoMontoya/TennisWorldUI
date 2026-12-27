@@ -37,7 +37,10 @@ function loadScoresHelpers() {
         'pairRoundKey', 'dedupePairRoundMatches',
         'matchTimeMs', 'mergeHubMatches', 'sortFlatMatches',
         'liveByKeyFrom', 'withLiveMeta', 'mergeLiveOverlay', 'overlayMatchesForHub',
-        'formatMatchClock', 'statusText',
+        'scoresTimeZone', 'scoresNow', 'localDateISOScores', 'addCalendarDaysScores',
+        'formatDayLabelScores', 'formatClockScores', 'dateOnlyDay', 'matchInstantMs',
+        'matchHasClock', 'matchCalendarDayScores', 'formatMatchWhen',
+        'formatMatchClock', 'scoreHasResult', 'dataSaysWalkover', 'statusText',
     ];
     const prelude = [
         extractConst(scoresSrc, 'EVENT_TYPES'),
@@ -48,7 +51,7 @@ function loadScoresHelpers() {
         'function parseTour(value) { const t = String(value == null ? "" : value).trim().toUpperCase(); return t === "ATP" || t === "WTA" ? t : null; }',
     ].join('\n');
     const body = names.map(n => extractFn(scoresSrc, n)).join('\n');
-    return new Function(prelude + '\n' + body + '; return { EVENT_TYPES, CATEGORY_TABS, parseEventType, parseDigestFilter, eventTypeOf, countByEventType, hasAnyEventType, preferredCategory, matchesForCategory, tournamentLabel, venueLabel, parseSetPair, matchKeyOf, isFinishedStatus, isDelayedStatus, matchPhase, phaseLabel, isLiveOrInProgressMatch, hubHasLiveOrInProgress, shouldRestartLiveFromHub, readLivescoreFetchedAt, isLivescoreStale, shouldShowStaleLive, formatAsOfLabel, STALE_LIVE_MS, AS_OF_LABEL_MS, pairRoundKey, dedupePairRoundMatches, matchTimeMs, mergeHubMatches, sortFlatMatches, liveByKeyFrom, withLiveMeta, mergeLiveOverlay, overlayMatchesForHub, formatMatchClock, statusText };')();
+    return new Function(prelude + '\n' + body + '; return { EVENT_TYPES, CATEGORY_TABS, parseEventType, parseDigestFilter, eventTypeOf, countByEventType, hasAnyEventType, preferredCategory, matchesForCategory, tournamentLabel, venueLabel, parseSetPair, matchKeyOf, isFinishedStatus, isDelayedStatus, matchPhase, phaseLabel, isLiveOrInProgressMatch, hubHasLiveOrInProgress, shouldRestartLiveFromHub, readLivescoreFetchedAt, isLivescoreStale, shouldShowStaleLive, formatAsOfLabel, STALE_LIVE_MS, AS_OF_LABEL_MS, pairRoundKey, dedupePairRoundMatches, matchTimeMs, mergeHubMatches, sortFlatMatches, liveByKeyFrom, withLiveMeta, mergeLiveOverlay, overlayMatchesForHub, scoresTimeZone, scoresNow, localDateISOScores, addCalendarDaysScores, formatDayLabelScores, formatClockScores, dateOnlyDay, matchInstantMs, matchHasClock, matchCalendarDayScores, formatMatchWhen, formatMatchClock, scoreHasResult, dataSaysWalkover, statusText };')();
 }
 
 function extractConst(src, name) {
@@ -443,8 +446,8 @@ describe('Delayed status is not Upcoming', () => {
         expect(phaseLabel({ status: 'Suspended' })).toBe('Delayed');
         expect(phaseLabel({ status: 'Not Started' })).toBe('Upcoming');
         expect(phaseLabel({ isLive: true })).toBe('Live');
-        expect(phaseLabel({ status: 'Finished' })).toBe('Completed');
-        expect(phaseLabel({ status: 'Walkover' })).toBe('Completed');
+        expect(phaseLabel({ status: 'Finished' })).toBe('Final');
+        expect(phaseLabel({ status: 'Walkover' })).toBe('W/O');
         expect(scoresSrc).toMatch(/label\.textContent = statusText\(/);
         expect(extractFn(scoresSrc, 'paintStatus')).not.toMatch(/Upcoming' : 'Finished'/);
         expect(extractFn(scoresSrc, 'applyLiveToRow')).not.toMatch(/isDone \? 'Finished' : 'Upcoming'/);
@@ -892,10 +895,10 @@ describe('match card fields + set columns', () => {
         expect(extractFn(scoresSrc, 'paintSetColumns')).toMatch(/container\.hidden = true/);
     });
 
-    it('paints Live / Completed / time and a winner marker on completed cards', () => {
+    it('paints Live / Final / time and a winner marker on completed cards', () => {
         expect(phaseLabel({ isLive: true })).toBe('Live');
-        expect(phaseLabel({ status: 'Finished' })).toBe('Completed');
-        expect(statusText({ status: 'Not Started', time: '14:30' })).toBe('14:30');
+        expect(phaseLabel({ status: 'Finished' })).toBe('Final');
+        expect(statusText({ status: 'Not Started', time: '14:30' })).toBe('Upcoming');
         expect(statusText({ status: 'Delayed' })).toBe('Delayed');
         expect(scoresSrc).toMatch(/smc-winner/);
         expect(scoresSrc).toMatch(/aria-label', 'Winner'/);

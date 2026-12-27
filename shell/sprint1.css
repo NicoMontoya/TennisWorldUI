@@ -40,6 +40,8 @@ html[data-tw-preview="sprint1"] .nav-link {
     max-width: var(--max-width);
     margin: 0 auto;
     padding: 1rem var(--page-pad) 2rem;
+    overflow-x: hidden;
+    box-sizing: border-box;
 }
 
 .s1-banner {
@@ -214,6 +216,8 @@ html[data-tw-preview="sprint1"] .nav-link {
     line-height: 1.2;
 }
 
+h2.s1-group-title { margin-top: 12px; }
+
 .s1-note + .s1-group-title { margin-top: 12px; }
 
 .s1-group-link {
@@ -230,7 +234,7 @@ html[data-tw-preview="sprint1"] .nav-link {
 
 .s1-match {
     box-sizing: border-box;
-    height: 44px;
+    height: auto;
     min-height: 44px;
     border-bottom: 1px solid var(--border);
     display: flex;
@@ -301,11 +305,15 @@ html[data-tw-preview="sprint1"] .nav-link {
 }
 
 .s1-slot-time {
-    font-size: 0.82rem;
+    font-size: 0.78rem;
     letter-spacing: 0;
     text-transform: none;
     color: var(--text-primary);
     text-decoration: none;
+    max-width: 11.75rem;
+    white-space: normal;
+    text-align: right;
+    line-height: 1.2;
 }
 
 .s1-match-meta,
@@ -917,7 +925,12 @@ html[data-tw-preview="sprint1"] :focus-visible {
 
 .s1-pick-half:disabled { cursor: default; }
 
-.s1-pick-name { overflow-wrap: anywhere; }
+.s1-pick-name {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
 
 .s1-pick-mark { font-family: var(--font-sans); }
 
@@ -1052,7 +1065,7 @@ html[data-tw-preview="sprint1"] :focus-visible {
     gap: 0.1rem;
 }
 
-.s1-board-acc { font-size: 0.75rem; color: var(--text-muted); }
+.s1-board-acc { font-size: 0.75rem; color: var(--text-secondary); }
 
 .s1-board-pin {
     position: fixed;
@@ -1339,4 +1352,17 @@ html[data-tw-preview="sprint1"] :focus-visible {
 @media (min-width: 1280px) {
     .mu-lower { grid-template-columns: minmax(0, 1.35fr) minmax(20rem, 0.75fr); column-gap: 3rem; }
     .mu-score { font-size: 4.2rem; }
+}
+
+/* Design: status labels readable in both themes; both names always visible on phones */
+[data-theme="dark"] .s1-chip-live { color: var(--accent-live); }
+.s1-chip-final,
+.s1-chip-scheduled,
+.s1-chip-none,
+.s1-time-muted,
+.s1-sub { color: var(--text-secondary); }
+
+@media (max-width: 479px) {
+    .s1-match-main { flex-direction: column; align-items: flex-start; gap: 0.25rem; padding: 0.5rem 0; }
+    .s1-match-names { white-space: normal; overflow: visible; overflow-wrap: break-word; line-height: 1.25; }
 }
