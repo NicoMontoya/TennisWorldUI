@@ -9,7 +9,7 @@ window.TW = window.TW || {};
 
     // ── Layout constants ──────────────────────────────────────────────────────
     const SLOT_H  = 60;   // px: vertical space per match in round 0 (doubles each round)
-    const CARD_H  = 54;   // px: match card height
+    const CARD_H  = 68;   // px: match card height
     const COL_W   = 224;  // px: column width
     const GAP_W   = 44;   // px: SVG connector gap between columns
     const LABEL_H = 40;   // px: round header height
@@ -352,7 +352,12 @@ window.TW = window.TW || {};
         const p1Won  = m.winner === 'player1';
         const p2Won  = m.winner === 'player2';
         const isDone = isFinishedStatus(m.status);
-        const isLive = m.isLive;
+        const age = (typeof TW !== 'undefined' && TW.ScoreAge) ? TW.ScoreAge : null;
+        const updateAt = (typeof TW !== 'undefined') ? TW.drawScoreUpdatedAt : null;
+        const shown = age ? age.displayFor(m, updateAt, Date.now()) : null;
+        const isLive = shown ? shown.live === true : !!m.isLive;
+        const showSets = isDone || isLive || (shown && (shown.kind === 'last' || shown.kind === 'in-play'))
+            || (Array.isArray(m.setScores) && m.setScores.length > 0);
         const isDelayed = !isLive && !isDone && isDelayedStatus(m.status);
         const isInf  = slot.type === 'inferred';
         const isChamp = isDone && slot.match.roundId === 12; // champion
@@ -381,16 +386,23 @@ window.TW = window.TW || {};
             }
         }
 
+        if (shown && shown.kind !== 'other' && shown.label) {
+            const tag = document.createElement('div');
+            tag.className = isLive ? 'db-live-label' : 'db-last-label';
+            tag.textContent = shown.label;
+            el.appendChild(tag);
+        }
+
         el.appendChild(buildPlayerRow(
             m.player1Name, m.player1Key, m.player1Seed,
-            p1Won, isDone && !p1Won, isDone ? p1Sets : [], isLive, isChamp && p1Won, tour, isInf
+            p1Won, isDone && !p1Won, showSets ? p1Sets : [], isLive && !p1Sets.length, isChamp && p1Won, tour, isInf
         ));
         const divider = document.createElement('div');
         divider.className = 'db-div';
         el.appendChild(divider);
         el.appendChild(buildPlayerRow(
             m.player2Name, m.player2Key, m.player2Seed,
-            p2Won, isDone && !p2Won, isDone ? p2Sets : [], isLive, isChamp && p2Won, tour, isInf
+            p2Won, isDone && !p2Won, showSets ? p2Sets : [], isLive && !p2Sets.length, isChamp && p2Won, tour, isInf
         ));
 
         return el;

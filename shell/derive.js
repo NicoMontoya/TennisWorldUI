@@ -6,7 +6,6 @@
 // A missing start shows the day only. Never invent a clock from the date or time fields.
 
 export const SCHEDULE_UPDATING = 'Schedule is updating. Check back soon.';
-export const SCORES_BEHIND = 'Scores may be a few minutes behind.';
 export const STATUS_STALE_MS = 10 * 60 * 1000;
 export const RESULT_WAIT_MS = 12 * 60 * 60 * 1000;
 export const RESULT_NOT_AVAILABLE = 'Result not available yet';
@@ -107,7 +106,6 @@ export function chooseFetchedAt(candidates, fetchTimeMs) {
     for (let i = 0; i < list.length; i += 1) {
         if (!isIgnoredFetchedAt(list[i])) return new Date(Date.parse(list[i])).toISOString();
     }
-    if (!isIgnoredFetchedAt(fetchTimeMs)) return new Date(fetchTimeMs).toISOString();
     return null;
 }
 
@@ -423,14 +421,12 @@ export function formatScheduleHeader(isoDate) {
     }).format(utc);
 }
 
-export function scoresBehindNote(statusAsOf, now) {
-    if (statusAsOf == null || statusAsOf === '') return '';
-    const parsed = Date.parse(statusAsOf);
-    if (Number.isNaN(parsed)) return '';
-    const clock = now instanceof Date ? now.getTime() : Number(now);
-    if (!Number.isFinite(clock)) return '';
-    if (clock - parsed > STATUS_STALE_MS) return SCORES_BEHIND;
-    return '';
+export function scoresBehindNote(statusAsOf, now, timeZone) {
+    const age = (typeof globalThis !== 'undefined' && globalThis.TW && globalThis.TW.ScoreAge)
+        ? globalThis.TW.ScoreAge
+        : null;
+    if (age && typeof age.pageNote === 'function') return age.pageNote(statusAsOf, now, timeZone);
+    return "Scores haven't been updated yet.";
 }
 
 function statusBucket(match) {

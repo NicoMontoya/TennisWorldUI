@@ -93,6 +93,10 @@ function loadServiceWorker() {
                 'tw-v59-shell',
                 'tw-v61-api',
                 'tw-v61-shell',
+                'tw-v62-api',
+                'tw-v62-shell',
+                'tw-v63-api',
+                'tw-v63-shell',
             ]);
         },
         delete(name) {
@@ -258,7 +262,7 @@ describe('service worker bracket bypass', () => {
         expect(sw.matches).toEqual([]);
     });
 
-    it('still network-first caches other public API GETs in tw-v62-api', async () => {
+    it('still network-first caches other public API GETs in tw-v63-api', async () => {
         const paths = [
             '/api/hub?tour=ATP',
             '/api/livescore?tour=ATP',
@@ -273,7 +277,7 @@ describe('service worker bracket bypass', () => {
             const res = await responded;
             expect(res.status).toBe(200);
             expect(await res.json()).toEqual({ ok: true, data: { source: 'network' } });
-            expect(sw.opened).toEqual(['tw-v62-api']);
+            expect(sw.opened).toEqual(['tw-v63-api']);
             expect(sw.puts.map((put) => put.url)).toEqual([ORIGIN + path]);
             expect(sw.fetchCalls).toHaveLength(1);
         }
@@ -313,7 +317,7 @@ describe('service worker bracket bypass', () => {
         sw.setNetwork(async () => new Response('denied', { status: 401 }));
         const res = await sw.handleFetch('/api/hub?tour=ATP');
         expect(await res.text()).toBe(cachedBody);
-        expect(sw.opened).toEqual(['tw-v62-api']);
+        expect(sw.opened).toEqual(['tw-v63-api']);
         expect(sw.puts).toEqual([]);
         expect(sw.matches).toEqual([ORIGIN + '/api/hub?tour=ATP']);
     });
@@ -350,8 +354,8 @@ describe('service worker bracket bypass', () => {
         expect(await res.text()).toBe(cached);
     });
 
-    it('activate deletes old API caches and keeps tw-v62 shell and api', async () => {
-        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v62'/);
+    it('activate deletes old API caches and keeps tw-v63 shell and api', async () => {
+        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v63'/);
         const sw = loadServiceWorker();
         let waited;
         sw.listeners.activate({
@@ -381,6 +385,8 @@ describe('service worker bracket bypass', () => {
             'tw-v59-shell',
             'tw-v61-api',
             'tw-v61-shell',
+            'tw-v62-api',
+            'tw-v62-shell',
         ]);
         expect(sw.self.clients.claimed).toBe(true);
     });

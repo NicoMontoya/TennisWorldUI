@@ -348,6 +348,62 @@ h2.s1-group-title { margin-top: 12px; }
     background: var(--accent-live-dim);
 }
 
+.s1-chip-last,
+.s1-match-asof,
+.s1-live-heading {
+    color: var(--text-secondary);
+    background: transparent;
+}
+
+.s1-match-asof {
+    flex: none;
+    white-space: nowrap;
+    font-family: var(--font-sans);
+    font-size: 0.72rem;
+    line-height: 1;
+}
+
+@media (max-width: 767px) {
+    .s1-match:has(.s1-chip-last) {
+        height: auto;
+        min-height: 44px;
+    }
+
+    .s1-match:has(.s1-chip-last) .s1-match-open {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            "names names names"
+            "detail asof slot";
+        align-items: center;
+        row-gap: 0.2rem;
+        padding: 0.35rem 0;
+    }
+
+    .s1-match:has(.s1-chip-last) .s1-match-main {
+        display: contents;
+    }
+
+    .s1-match:has(.s1-chip-last) .s1-match-names {
+        grid-area: names;
+        min-width: 0;
+    }
+
+    .s1-match:has(.s1-chip-last) .s1-match-detail {
+        grid-area: detail;
+        justify-self: start;
+    }
+
+    .s1-match:has(.s1-chip-last) .s1-match-asof {
+        grid-area: asof;
+        justify-self: start;
+    }
+
+    .s1-match:has(.s1-chip-last) .s1-slot {
+        grid-area: slot;
+        justify-self: end;
+    }
+}
+
 .s1-live-dot {
     width: 6px;
     height: 6px;

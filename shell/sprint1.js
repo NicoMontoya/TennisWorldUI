@@ -484,8 +484,8 @@ function renderToday(host, model) {
 function renderSchedule(host, model) {
     const schedule = model.schedule;
     host.appendChild(el('h1', 's1-title', 'Schedule'));
-    if (!model.sample && model.asOf && !model.updating) {
-        host.appendChild(el('p', 's1-note s1-time-muted', model.asOf));
+    if (!model.sample && schedule.scoresNote && !model.updating) {
+        host.appendChild(el('p', 's1-note s1-time-muted', schedule.scoresNote));
     }
     const segments = el('div', 's1-segment');
     segments.setAttribute('role', 'tablist');
@@ -944,6 +944,7 @@ function renderSheet(model) {
     if (line) {
         sheetBody.appendChild(el('p', data.slotKind === 'scheduled' ? 's1-match-primary s1-time-muted' : 's1-match-primary', line));
     }
+    if (data.asOfLine) sheetBody.appendChild(el('p', 's1-note s1-match-asof', data.asOfLine));
     if (data.slot) sheetBody.appendChild(el('p', `s1-slot s1-chip s1-chip-${chipModifier(data.slotKind)}`, data.slot));
     if (data.round) sheetBody.appendChild(el('p', 's1-note', data.round));
     [data.p1, data.p2].forEach((player, index) => {
@@ -1023,11 +1024,27 @@ async function shellData(allowed, route) {
     const force = liveForce;
     liveForce = false;
     if (!liveFeed || force) {
+        const previous = liveFeed;
         try {
-            liveFeed = await loadLiveFeed({ now: Date.now() });
+            const next = await loadLiveFeed({ now: Date.now() });
+            if (next && next.ok && next.shell && !next.shell.neverHadData) {
+                liveFeed = next;
+            } else if (previous && previous.shell) {
+                previous.shell.now = Date.now();
+                liveFeed = previous;
+            } else {
+                liveFeed = next;
+            }
         } catch (err) {
-            liveFeed = null;
+            if (previous && previous.shell) {
+                previous.shell.now = Date.now();
+                liveFeed = previous;
+            } else {
+                liveFeed = null;
+            }
         }
+    } else if (liveFeed.shell) {
+        liveFeed.shell.now = Date.now();
     }
     if (liveFeed && liveFeed.shell) return liveFeed.shell;
     return loadShellData({ allowed: false, state: 'ready', dataset: null, now: Date.now() });
@@ -1045,6 +1062,7 @@ function armLiveRefresh(allowed) {
         const route = currentRoute();
         if (route.view === 'me' || route.view === 'picks' || route.view === 'matchup') return;
         liveForce = true;
+        if (liveFeed && liveFeed.shell) liveFeed.shell.now = Date.now();
         paint();
     }, LIVE_REFRESH_MS);
 }

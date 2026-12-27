@@ -551,10 +551,10 @@ describe('picks card start times', () => {
     });
 });
 
-describe('service worker tw-v62', () => {
+describe('service worker tw-v63', () => {
     it('never caches /api/picks or /api/leaderboard', () => {
         const sw = read('sw.js');
-        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v62'/);
+        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v63'/);
         expect(sw).toMatch(/pathname === '\/api\/picks' \|\| pathname\.startsWith\('\/api\/picks\/'\)/);
         expect(sw).toMatch(/pathname === '\/api\/leaderboard' \|\| pathname\.startsWith\('\/api\/leaderboard\/'\)/);
         expect(sw).toMatch(/if \(isPrivateApi\(url\.pathname\)\)/);

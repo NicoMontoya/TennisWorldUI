@@ -36,6 +36,7 @@ function extractFn(src, name) {
 
 function loadScoresWhen() {
     const names = [
+        'scoreAgeApi', 'matchDisplay',
         'matchPhase', 'isFinishedStatus', 'isDelayedStatus', 'isLiveOrInProgressMatch',
         'scoresTimeZone', 'scoresNow', 'localDateISOScores', 'addCalendarDaysScores',
         'formatDayLabelScores', 'formatClockScores', 'dateOnlyDay', 'matchInstantMs',
@@ -44,6 +45,7 @@ function loadScoresWhen() {
     ];
     const body = [
         "const SCORES_TZ_NOTE = 'Match times shown in your time zone.';",
+        'let livescoreFetchedAt = null;',
         ...names.map((name) => extractFn(scoresSrc, name)),
     ].join('\n');
     return new Function(`${body}; return { formatMatchWhen, statusText, syncScoresTzNote };`)();
