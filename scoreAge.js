@@ -139,7 +139,7 @@
         }
         const started = startMs(match);
         if (started != null && clockMs(now) - started > LAST_SCORE_HOLD_MS) {
-            return { kind: 'no-result', live: false, label: 'Awaiting score', score: '', asOf: '', aria: '' };
+            return { kind: 'no-result', live: false, label: 'No result yet', score: '', asOf: '', aria: '' };
         }
         const asOf = isInvalidFuture(updateAt, now) ? '' : formatAsOf(updateAt, timeZone);
         if (score) {

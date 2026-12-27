@@ -90,12 +90,28 @@ describe('shared live score age rule', () => {
         expect(ScoreAge.displayFor({ status: 'Cancelled', isLive: true }, old, NOW).kind).toBe('other');
     });
 
-    it('uses Awaiting score 12 hours after the start', () => {
+    it('uses No result yet 12 hours after the start', () => {
         const old = new Date(NOW - 11 * 60 * 1000).toISOString();
         const shown = ScoreAge.displayFor(liveMatch({
             startsAtUtc: '2026-12-24T03:00:00.000Z',
         }), old, NOW, ZONE);
-        expect(shown.label).toBe('Awaiting score');
+        expect(shown.label).toBe('No result yet');
+    });
+
+    it('keeps the pre-12-hour label at 11h59m', () => {
+        const old = new Date(NOW - 11 * 60 * 1000).toISOString();
+        const shown = ScoreAge.displayFor(liveMatch({
+            startsAtUtc: new Date(NOW - ((11 * 60 + 59) * 60 * 1000)).toISOString(),
+        }), old, NOW, ZONE);
+        expect(shown.label).toBe('Last score');
+    });
+
+    it('uses No result yet at 12h01m', () => {
+        const old = new Date(NOW - 11 * 60 * 1000).toISOString();
+        const shown = ScoreAge.displayFor(liveMatch({
+            startsAtUtc: new Date(NOW - ((12 * 60 + 1) * 60 * 1000)).toISOString(),
+        }), old, NOW, ZONE);
+        expect(shown.label).toBe('No result yet');
     });
 
     it('builds the Last score screen reader label', () => {
@@ -259,7 +275,7 @@ describe('shell rows follow the shared rule', () => {
         const rows = built.today.groups[0].rows;
         expect(rows.map((row) => row.id)).toEqual(['last', 'await']);
         expect(rows[0].slot).toBe('Last score');
-        expect(rows[1].slot).toBe('Awaiting score');
+        expect(rows[1].slot).toBe('No result yet');
         expect(rows[0].asOfLine).toMatch(/^as of /);
     });
 
