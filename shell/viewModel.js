@@ -275,9 +275,11 @@ function daysFromCards(cards, data, route, now, timeZone, players) {
     const byDate = new Map();
     (data.matches || []).forEach((match) => {
         const matchTour = match.tour || '';
-        const tournament = matchTour
-            ? tournaments.get(`${matchTour}:${match.tournamentId}`)
-            : (data.tournaments || []).find((item) => item.id === match.tournamentId);
+        let tournament = matchTour ? tournaments.get(`${matchTour}:${match.tournamentId}`) : null;
+        if (!tournament && !matchTour) {
+            const hits = (data.tournaments || []).filter((item) => item.id === match.tournamentId);
+            tournament = hits.length === 1 ? hits[0] : null;
+        }
         if (!tournament || !allowed.has(`${tournament.tour}:${tournament.id}`)) return;
         const key = matchCalendarDay(match, timeZone) || '';
         if (!byDate.has(key)) byDate.set(key, []);
@@ -542,7 +544,7 @@ function todayModel(data, route, now, timeZone, viewer, players) {
     }).filter(Boolean);
     const split = splitTierGroups(groupsFromMatches(visible, route, now, timeZone, players));
     const follows = (viewer.follows || []).map((favorite) => {
-        const player = [...players.values()].find((item) => item.id === favorite.playerKey);
+        const player = lookupPlayer(players, favorite.playerKey, route.tour);
         return {
             name: player ? player.name : favorite.name,
             href: player ? playerSide(player, '', route).href : '',
@@ -749,8 +751,7 @@ export function buildView({ data, route, now, timeZone, viewer }) {
             displayName: signedIn ? viewer.displayName : '',
             follows: signedIn && member
                 ? (viewer.follows || []).map((favorite) => {
-                    const player = [...players.values()].find((item) => item.id === favorite.playerKey && item.tour === route.tour)
-                        || [...players.values()].find((item) => item.id === favorite.playerKey);
+                    const player = lookupPlayer(players, favorite.playerKey, route.tour);
                     return {
                         name: player ? player.name : favorite.name,
                         href: player ? playerSide(player, '', baseRoute).href : '',
@@ -773,8 +774,8 @@ export function buildView({ data, route, now, timeZone, viewer }) {
     }
 
     if (route.matchId && !data.neverHadData) {
-        const match = (data.matches || []).find((item) => item.id === route.matchId);
-        const tournament = match && (data.tournaments || []).find((item) => item.id === match.tournamentId);
+        const match = (data.matches || []).find((item) => item.id === route.matchId && (!item.tour || item.tour === route.tour));
+        const tournament = match && tournamentOnTour(data, match.tournamentId, match.tour || route.tour);
         if (match && tournament) {
             view.sheet = sheetModel(match, tournament, players, data.meetings, baseRoute, clock, timeZone);
         }

@@ -460,6 +460,64 @@ describe('player and tournament links', () => {
         expect(wrongTournament.schedule).toBeNull();
     });
 
+    it('keeps shared player ids on the linked tour', () => {
+        const data = {
+            mode: 'live',
+            now: NOW,
+            fetchedAt: null,
+            stale: false,
+            error: null,
+            neverHadData: false,
+            tournaments: [
+                { id: '10', tour: 'ATP', name: 'ATP Open', tier: 'ATP', tierClass: 'tour', surface: 'hard', startDate: '2026-11-02', endDate: '2026-11-08' },
+                { id: '20', tour: 'WTA', name: 'WTA Open', tier: 'WTA', tierClass: 'tour', surface: 'hard', startDate: '2026-11-02', endDate: '2026-11-08' },
+            ],
+            players: [
+                { id: '38911', tour: 'ATP', name: 'Ugo Humbert', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] },
+                { id: '38911', tour: 'WTA', name: 'Juvan', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] },
+                { id: '14609', tour: 'ATP', name: 'Monteiro', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] },
+                { id: '14609', tour: 'WTA', name: 'Dart', country: '', rank: null, rankMove: 0, age: null, recentResults: [], surfaces: null, career: [] },
+            ],
+            matches: [
+                { id: 'a1', tournamentId: '10', tour: 'ATP', player1Id: '38911', player2Id: '14609', startsAtUtc: '2026-11-07T20:00:00.000Z', winnerId: null, setScores: [], finished: false },
+                { id: 'w1', tournamentId: '20', tour: 'WTA', player1Id: '38911', player2Id: '14609', startsAtUtc: '2026-11-07T21:00:00.000Z', winnerId: null, setScores: [], finished: false },
+            ],
+            meetings: [],
+            gates: [],
+        };
+        const humbert = buildView({
+            data, route: parseLocation('/p/atp/38911', ''), now: NOW, timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const juvan = buildView({
+            data, route: parseLocation('/p/wta/38911', ''), now: NOW, timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const monteiro = buildView({
+            data, route: parseLocation('/p/atp/14609', ''), now: NOW, timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        const dart = buildView({
+            data, route: parseLocation('/p/wta/14609', ''), now: NOW, timeZone: ZONE,
+            viewer: { signedIn: false, displayName: '', follows: [], sampleSession: false },
+        });
+        expect(humbert.player.name).toBe('Ugo Humbert');
+        expect(humbert.player.next.p2.name).toBe('Monteiro');
+        expect(juvan.player.name).toBe('Juvan');
+        expect(juvan.player.next.p2.name).toBe('Dart');
+        expect(monteiro.player.name).toBe('Monteiro');
+        expect(dart.player.name).toBe('Dart');
+        const follows = buildView({
+            data,
+            route: parseLocation('/today', '?tour=WTA'),
+            now: NOW,
+            timeZone: ZONE,
+            viewer: { signedIn: true, displayName: '', follows: [{ playerKey: '38911', name: 'Followed' }], sampleSession: false },
+        });
+        expect(follows.today.follows[0].name).toBe('Juvan');
+        expect(follows.today.follows[0].href).toContain('/p/wta/38911');
+    });
+
     it('looks up a player on a copied tour:id map', () => {
         const players = new Map([
             ['ATP:83795', { id: '83795', tour: 'ATP', name: 'Jaime Faria' }],

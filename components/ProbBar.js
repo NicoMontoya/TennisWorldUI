@@ -4,6 +4,9 @@
 // A single reusable renderer for win-probability bars, shared by the hub and
 // draws (NOT copy-pasted per page). Exposes everything under TW.ProbBar.
 //
+// Display is gated by TW.ModelWinDisplay (default off). While the switch is
+// off, mount / fetch / build do nothing and make no /api/predict requests.
+//
 // Design contract (per ISA.md ## Decisions, point 5):
 //   - ADDITIVE DOM ONLY. We never touch existing templates. The hub/draws pages
 //     render exactly as before; prob bars are appended into a dedicated
@@ -21,6 +24,13 @@ window.TW = window.TW || {};
     'use strict';
 
     const DISCLAIMER = 'For entertainment purposes';
+
+    function isDisplayEnabled() {
+        return typeof TW !== 'undefined'
+            && TW.ModelWinDisplay
+            && typeof TW.ModelWinDisplay.isEnabled === 'function'
+            && TW.ModelWinDisplay.isEnabled() === true;
+    }
 
     // ── Eligibility: should this match get a prediction at all? ───────────────
     // Guards ISC-19/20/21: no prob for finished, walkover/retirement, or TBD.
@@ -58,6 +68,7 @@ window.TW = window.TW || {};
     // pred = { probA, probB, confidence, drivers, modelVersion, partial }
     // names = { a, b } display names (A = player1, B = player2).
     function buildBar(pred, names) {
+        if (!isDisplayEnabled()) return null;
         if (!pred || typeof pred.probA !== 'number' || typeof pred.probB !== 'number') return null;
 
         const pctA = Math.round(pred.probA * 100);
@@ -79,15 +90,20 @@ window.TW = window.TW || {};
         wrap.setAttribute('title', tooltip);
         wrap.setAttribute(
             'aria-label',
-            `Win probability — ${nameA} ${pctA} percent, ${nameB} ${pctB} percent. ${DISCLAIMER}.`
+            'Win probability — ' + nameA + ' ' + pctA + ' percent, ' + nameB + ' ' + pctB + ' percent. ' + DISCLAIMER + '.'
         );
 
         // Numeric row (text percentages, favorite emphasized) — not color-only.
         const labels = document.createElement('div');
         labels.className = 'probbar-labels';
-        labels.innerHTML =
-            `<span class="probbar-name${aFav ? ' probbar-fav' : ''}">${lastName(nameA)} ${pctA}%</span>` +
-            `<span class="probbar-name${!aFav ? ' probbar-fav' : ''}">${pctB}% ${lastName(nameB)}</span>`;
+        const labelA = document.createElement('span');
+        labelA.className = 'probbar-name' + (aFav ? ' probbar-fav' : '');
+        labelA.textContent = lastName(nameA) + ' ' + pctA + '%';
+        const labelB = document.createElement('span');
+        labelB.className = 'probbar-name' + (!aFav ? ' probbar-fav' : '');
+        labelB.textContent = pctB + '% ' + lastName(nameB);
+        labels.appendChild(labelA);
+        labels.appendChild(labelB);
 
         // The bar itself.
         const track = document.createElement('div');
@@ -104,8 +120,16 @@ window.TW = window.TW || {};
         // Visible disclaimer + drivers summary.
         const foot = document.createElement('div');
         foot.className = 'probbar-foot';
-        const why = drivers.length ? `<span class="probbar-why">${drivers[0]}</span>` : '';
-        foot.innerHTML = `${why}<span class="probbar-disclaimer">${DISCLAIMER}</span>`;
+        if (drivers.length) {
+            const why = document.createElement('span');
+            why.className = 'probbar-why';
+            why.textContent = drivers[0];
+            foot.appendChild(why);
+        }
+        const disclaimer = document.createElement('span');
+        disclaimer.className = 'probbar-disclaimer';
+        disclaimer.textContent = DISCLAIMER;
+        foot.appendChild(disclaimer);
 
         wrap.appendChild(labels);
         wrap.appendChild(track);
@@ -119,6 +143,7 @@ window.TW = window.TW || {};
     const predMemo = new Map();
 
     async function fetchPrediction(match, opts) {
+        if (!isDisplayEnabled()) return null;
         const tour    = (opts && opts.tour) || match.tour || 'ATP';
         const surface = (opts && opts.surface) || match.surface || '';
         const round   = match.round || '';
@@ -144,6 +169,7 @@ window.TW = window.TW || {};
     // containerEl: an empty element appended AFTER the match's primary render.
     // Renders nothing on ineligibility or any fetch/parse failure.
     async function mount(containerEl, match, opts) {
+        if (!isDisplayEnabled()) return false;
         if (!containerEl || !isEligible(match)) return false;
         try {
             const pred = await fetchPrediction(match, opts);
@@ -161,6 +187,7 @@ window.TW = window.TW || {};
     // Avoids N-calls-per-draw stampede (advisor point 6): caps in-flight requests.
     // rows: [{ container, match }]. opts.concurrency default 4.
     async function mountAll(rows, opts) {
+        if (!isDisplayEnabled()) return;
         const list = (rows || []).filter(r => r && r.container && isEligible(r.match));
         if (!list.length) return;
         const cap = (opts && opts.concurrency) || 4;
@@ -176,5 +203,5 @@ window.TW = window.TW || {};
         await Promise.all(workers);
     }
 
-    TW.ProbBar = { isEligible, buildBar, mount, mountAll, fetchPrediction };
+    TW.ProbBar = { isEligible, buildBar, mount, mountAll, fetchPrediction, isDisplayEnabled };
 })();

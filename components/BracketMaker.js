@@ -143,6 +143,15 @@ window.TW = window.TW || {};
             });
             controls.syncProgress(picked, open);
 
+            const displayOn = typeof TW !== 'undefined'
+                && TW.ModelWinDisplay
+                && typeof TW.ModelWinDisplay.isEnabled === 'function'
+                && TW.ModelWinDisplay.isEnabled() === true;
+            if (!displayOn) {
+                controls.syncConfidence(null, 0);
+                return;
+            }
+
             if (!pickedMatches.length || typeof TW === 'undefined' || !TW.ProbBar || !TW.ProbBar.fetchPrediction) {
                 controls.syncConfidence(null, 0);
                 return;
@@ -410,21 +419,36 @@ window.TW = window.TW || {};
         hint.textContent = 'Your bracket starts blank — click a player in each first-round match to advance them, round by round, all the way to your champion. Real results grade your picks (green = you called it) but never fill them in for you.';
         bar.appendChild(hint);
 
-        // Insights row (pick mode): progress counter + success-probability bar.
+        // Insights row (pick mode): picked-so-far count. The success-probability
+        // bar is created only while the shared model display switch is on.
         const insights = document.createElement('div');
         insights.className = 'bm-insights';
         insights.hidden = true;
         const progress = document.createElement('span');
         progress.className = 'bm-progress';
-        const conf = document.createElement('div');
-        conf.className = 'bm-conf';
-        conf.title = 'Average model win probability of your picked winners — based on rankings, surface record, and head-to-head. For entertainment purposes.';
-        conf.innerHTML =
-            '<span class="bm-conf-label"></span>' +
-            '<span class="bm-conf-track"><span class="bm-conf-fill" style="width:0%"></span></span>';
-        conf.hidden = true;
         insights.appendChild(progress);
-        insights.appendChild(conf);
+        const displayOn = typeof TW !== 'undefined'
+            && TW.ModelWinDisplay
+            && typeof TW.ModelWinDisplay.isEnabled === 'function'
+            && TW.ModelWinDisplay.isEnabled() === true;
+        let conf = null;
+        if (displayOn) {
+            conf = document.createElement('div');
+            conf.className = 'bm-conf';
+            conf.title = 'Average model win probability of your picked winners — based on rankings, surface record, and head-to-head. For entertainment purposes.';
+            const confLabel = document.createElement('span');
+            confLabel.className = 'bm-conf-label';
+            const confTrack = document.createElement('span');
+            confTrack.className = 'bm-conf-track';
+            const confFill = document.createElement('span');
+            confFill.className = 'bm-conf-fill';
+            confFill.style.width = '0%';
+            confTrack.appendChild(confFill);
+            conf.appendChild(confLabel);
+            conf.appendChild(confTrack);
+            conf.hidden = true;
+            insights.appendChild(conf);
+        }
         bar.appendChild(insights);
 
         const champ = document.createElement('div');
@@ -478,6 +502,7 @@ window.TW = window.TW || {};
         }
 
         function syncConfidence(pct, n) {
+            if (!conf) return;
             if (pct == null || !n) { conf.hidden = true; return; }
             conf.hidden = false;
             conf.querySelector('.bm-conf-label').textContent =
