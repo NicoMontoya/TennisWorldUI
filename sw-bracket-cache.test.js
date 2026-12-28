@@ -85,8 +85,24 @@ function loadServiceWorker() {
                 'tw-v53-shell',
                 'tw-v54-api',
                 'tw-v54-shell',
+                'tw-v57-api',
+                'tw-v57-shell',
                 'tw-v58-api',
                 'tw-v58-shell',
+                'tw-v59-api',
+                'tw-v59-shell',
+                'tw-v60-api',
+                'tw-v60-shell',
+                'tw-v61-api',
+                'tw-v61-shell',
+                'tw-v62-api',
+                'tw-v62-shell',
+                'tw-v63-api',
+                'tw-v63-shell',
+                'tw-v64-api',
+                'tw-v64-shell',
+                'tw-v65-api',
+                'tw-v65-shell',
             ]);
         },
         delete(name) {
@@ -252,7 +268,7 @@ describe('service worker bracket bypass', () => {
         expect(sw.matches).toEqual([]);
     });
 
-    it('still network-first caches other public API GETs in tw-v58-api', async () => {
+    it('still network-first caches other public API GETs in tw-v65-api', async () => {
         const paths = [
             '/api/hub?tour=ATP',
             '/api/livescore?tour=ATP',
@@ -267,7 +283,7 @@ describe('service worker bracket bypass', () => {
             const res = await responded;
             expect(res.status).toBe(200);
             expect(await res.json()).toEqual({ ok: true, data: { source: 'network' } });
-            expect(sw.opened).toEqual(['tw-v58-api']);
+            expect(sw.opened).toEqual(['tw-v65-api']);
             expect(sw.puts.map((put) => put.url)).toEqual([ORIGIN + path]);
             expect(sw.fetchCalls).toHaveLength(1);
         }
@@ -307,13 +323,45 @@ describe('service worker bracket bypass', () => {
         sw.setNetwork(async () => new Response('denied', { status: 401 }));
         const res = await sw.handleFetch('/api/hub?tour=ATP');
         expect(await res.text()).toBe(cachedBody);
-        expect(sw.opened).toEqual(['tw-v58-api']);
+        expect(sw.opened).toEqual(['tw-v65-api']);
         expect(sw.puts).toEqual([]);
         expect(sw.matches).toEqual([ORIGIN + '/api/hub?tour=ATP']);
     });
 
-    it('activate deletes old API caches and keeps tw-v58 shell and api', async () => {
-        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
+    it('returns the server 404 for /p/itf/1 even when a shell copy is cached', async () => {
+        const sw = loadServiceWorker();
+        const notFound = '<!doctype html><html><body><p>This page is not available.</p><p><a href="/today">Today</a></p></body></html>';
+        sw.seed(ORIGIN + '/p/itf/1', new Response('<html>cached shell</html>', {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        }));
+        sw.setNetwork(async () => new Response(notFound, {
+            status: 404,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        }));
+        const res = await sw.handleFetch('/p/itf/1', { mode: 'navigate' });
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe(notFound);
+        expect(sw.puts).toEqual([]);
+    });
+
+    it('uses the saved player page only when the network request itself fails', async () => {
+        const sw = loadServiceWorker();
+        const cached = '<html>saved player</html>';
+        sw.seed(ORIGIN + '/p/atp/47275', new Response(cached, {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        }));
+        sw.setNetwork(async () => {
+            throw new Error('network failed');
+        });
+        const res = await sw.handleFetch('/p/atp/47275', { mode: 'navigate' });
+        expect(res.status).toBe(200);
+        expect(await res.text()).toBe(cached);
+    });
+
+    it('activate deletes old API caches and keeps tw-v65 shell and api', async () => {
+        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v65'/);
         const sw = loadServiceWorker();
         let waited;
         sw.listeners.activate({
@@ -335,6 +383,22 @@ describe('service worker bracket bypass', () => {
             'tw-v53-shell',
             'tw-v54-api',
             'tw-v54-shell',
+            'tw-v57-api',
+            'tw-v57-shell',
+            'tw-v58-api',
+            'tw-v58-shell',
+            'tw-v59-api',
+            'tw-v59-shell',
+            'tw-v60-api',
+            'tw-v60-shell',
+            'tw-v61-api',
+            'tw-v61-shell',
+            'tw-v62-api',
+            'tw-v62-shell',
+            'tw-v63-api',
+            'tw-v63-shell',
+            'tw-v64-api',
+            'tw-v64-shell',
         ]);
         expect(sw.self.clients.claimed).toBe(true);
     });

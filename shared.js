@@ -92,8 +92,15 @@ async function apiFetch(path, options = {}) {
     const json = await res.json();
     if (!json.ok) throw new Error(json.error || 'API error');
     // Livescore needs the Response so X-Fetched-At can be read. Every other
-    // caller still receives json.data only.
-    if (includeResponse) return { data: json.data, response: res };
+    // caller still receives json.data only. asOf / statusAsOf ride the envelope.
+    if (includeResponse) {
+        return {
+            data: json.data,
+            response: res,
+            asOf: typeof json.asOf === 'string' ? json.asOf : '',
+            statusAsOf: typeof json.statusAsOf === 'string' ? json.statusAsOf : '',
+        };
+    }
     return json.data;
 }
 
@@ -157,10 +164,23 @@ const COUNTRY_FLAGS = {
     'Finland':'🇫🇮','Israel':'🇮🇱','Mongolia':'🇲🇳','Taiwan':'🇹🇼',
     'Thailand':'🇹🇭','India':'🇮🇳','Slovenia':'🇸🇮','Bosnia':'🇧🇦',
     'Latvia':'🇱🇻','Lithuania':'🇱🇹','Estonia':'🇪🇪','Georgia':'🇬🇪',
+    'Algeria':'🇩🇿','Andorra':'🇦🇩','Armenia':'🇦🇲','Belarus':'🇧🇾',
+    'Bolivia':'🇧🇴','Bosnia and Herzegovina':'🇧🇦','Burundi':'🇧🇮',
+    'Costa Rica':'🇨🇷',"Cote d'Ivoire":'🇨🇮','Cyprus':'🇨🇾',
+    'Dominican Republic':'🇩🇴','Ecuador':'🇪🇨','Egypt':'🇪🇬',
+    'FYR Macedonia':'🇲🇰','Hong Kong':'🇭🇰','Indonesia':'🇮🇩',
+    'Iran':'🇮🇷','Ireland':'🇮🇪','Jamaica':'🇯🇲','Jordan':'🇯🇴',
+    'Kenya':'🇰🇪','Korea, Rep.':'🇰🇷','Lebanon':'🇱🇧',
+    'Liechtenstein':'🇱🇮','Luxembourg':'🇱🇺','Malaysia':'🇲🇾',
+    'Malta':'🇲🇹','Mexico':'🇲🇽','Moldova':'🇲🇩','Monaco':'🇲🇨',
+    'Montenegro':'🇲🇪','Morocco':'🇲🇦','New Zealand':'🇳🇿',
+    'Pakistan':'🇵🇰','Paraguay':'🇵🇾','Peru':'🇵🇪','Philippines':'🇵🇭',
+    'Senegal':'🇸🇳','Syria':'🇸🇾','Turkey':'🇹🇷','Uruguay':'🇺🇾',
+    'Uzbekistan':'🇺🇿','Venezuela':'🇻🇪',
 };
 
 function flag(country) {
-    return COUNTRY_FLAGS[country] || '🏳';
+    return COUNTRY_FLAGS[country] || '';
 }
 
 // Escape user-controlled strings before interpolating into HTML.

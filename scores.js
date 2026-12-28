@@ -13,7 +13,8 @@
 // Never rebuild a card from a live payload. TW Security checklist:
 // textContent/dataset only; no CDN on this page; PUBLIC_GET intact;
 // parseTour allowlist; parseEventType allowlist; Peak Overlap fully removed.
-// Finished paint: Finished / Ended / Retired / Walkover (any case) → Completed.
+// Finished paint: Finished / Ended / Retired (any case) → Final.
+// Walkover is shown as W/O only when the data says walkover.
 // Delayed paint: Delayed / Postponed / Suspended (any case) — not Upcoming.
 // mergeLiveOverlay also promotes those terminal livescore rows onto hub.
 // Category tabs map to Worker eventType enums only — never free-text params.
@@ -30,7 +31,7 @@ const CATEGORY_TABS = Object.freeze([
     { id: 'mixed-doubles',  label: 'Mixed Doubles',   eventType: 'Mixed Doubles' },
 ]);
 
-function matchupCardPath(a, b) {
+function matchupCardPath(a, b, tour) {
     const id = (value) => {
         const text = String(value == null ? '' : value).trim();
         return /^[A-Za-z0-9_-]{1,64}$/.test(text) ? text : '';
@@ -44,7 +45,9 @@ function matchupCardPath(a, b) {
         : (left < right ? -1 : left > right ? 1 : 0);
     const pair = order <= 0 ? [left, right] : [right, left];
     const encode = (value) => encodeURIComponent(value).replace(/-/g, '%2D');
-    return `/matchup/${encode(pair[0])}-${encode(pair[1])}`;
+    const tourPart = String(tour || '').trim().toLowerCase();
+    const prefix = tourPart === 'wta' || tourPart === 'atp' ? `/matchup/${tourPart}/` : '/matchup/';
+    return `${prefix}${encode(pair[0])}-${encode(pair[1])}`;
 }
 
 function parseEventType(value) {
@@ -142,10 +145,25 @@ function isDelayedStatus(status) {
     return s === 'delayed' || s === 'postponed' || s === 'suspended';
 }
 
+let livescoreFetchedAt = null;
+
+function scoreAgeApi() {
+    return (typeof TW !== 'undefined' && TW.ScoreAge) ? TW.ScoreAge : null;
+}
+
+function matchDisplay(m) {
+    const age = scoreAgeApi();
+    if (!age) return null;
+    return age.displayFor(m, livescoreFetchedAt, Date.now());
+}
+
 function matchPhase(m) {
-    if (m && m.isLive) return 'live';
+    const shown = matchDisplay(m);
+    if (shown && shown.live) return 'live';
     if (m && isFinishedStatus(m.status)) return 'finished';
     if (m && isDelayedStatus(m.status)) return 'delayed';
+    if (shown && (shown.kind === 'last' || shown.kind === 'in-play' || shown.kind === 'no-result')) return 'last';
+    if (!shown && m && m.isLive) return 'live';
     return 'upcoming';
 }
 
@@ -182,8 +200,7 @@ function shouldRestartLiveFromHub(lastHadLive, matches, explicit) {
 // Upstream fetch time is the X-Fetched-At response header (ISO 8601 UTC).
 // The livescore body stays a bare array. Missing, blank, or unparseable
 // means not stale — never substitute the client arrival time.
-const STALE_LIVE_MS = 5 * 60 * 1000;
-const STALE_LIVE_BANNER = 'Live scores are temporarily unavailable. Results and draws are up to date.';
+const STALE_LIVE_MS = 10 * 60 * 1000;
 
 function readLivescoreFetchedAt(headerValue) {
     if (typeof headerValue !== 'string') return null;
@@ -194,12 +211,12 @@ function readLivescoreFetchedAt(headerValue) {
 }
 
 function isLivescoreStale(fetchedAt, nowMs) {
-    if (fetchedAt == null || fetchedAt === '') return false;
+    const age = scoreAgeApi();
+    if (age) return !age.isFresh(fetchedAt, nowMs);
+    if (fetchedAt == null || fetchedAt === '') return true;
     const t = Date.parse(fetchedAt);
-    if (Number.isNaN(t)) return false;
+    if (Number.isNaN(t) || t < Date.UTC(1980, 0, 1)) return true;
     const now = typeof nowMs === 'number' ? nowMs : Date.now();
-    // More than 5 minutes ahead is clock skew, not stale data.
-    if (t - now > STALE_LIVE_MS) return false;
     return (now - t) > STALE_LIVE_MS;
 }
 
@@ -243,11 +260,15 @@ function formatAsOfLabel(fetchedAt, nowMs) {
 }
 
 function phaseLabel(m) {
+    const shown = matchDisplay(m);
+    if (shown && shown.kind !== 'other') return shown.label;
     const phase = matchPhase(m);
     if (phase === 'live') return 'Live';
     if (phase === 'upcoming') return 'Upcoming';
     if (phase === 'delayed') return 'Delayed';
-    return 'Completed';
+    const status = String(m && m.status == null ? '' : m.status).trim().toLowerCase();
+    if (status === 'walkover' || status === 'w/o') return 'W/O';
+    return 'Final';
 }
 
 function pairRoundKey(m) {
@@ -421,29 +442,179 @@ function sortFlatMatches(matches) {
     });
 }
 
-function formatMatchClock(m) {
-    if (!m) return '';
-    const clock = m.time ? String(m.time).trim() : '';
-    if (/^\d{1,2}:\d{2}/.test(clock)) return clock.slice(0, 5);
-    if (!m.date) return '';
-    const d = new Date(m.date);
-    if (isNaN(d.getTime())) return '';
-    const raw = String(m.date);
-    const hasTime = raw.includes('T') && !raw.endsWith('T00:00:00') && !raw.endsWith('T00:00:00Z');
-    if (!hasTime) return '';
-    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' });
+function scoresTimeZone(timeZone) {
+    if (timeZone) return timeZone;
+    try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch (err) {
+        return 'UTC';
+    }
 }
 
-function statusText(m) {
-    const phase = matchPhase(m);
-    if (phase === 'upcoming') {
-        const clock = formatMatchClock(m);
-        return clock || 'Upcoming';
+function scoresNow(now) {
+    if (now instanceof Date) return now.getTime();
+    if (typeof now === 'number' && Number.isFinite(now)) return now;
+    return Date.now();
+}
+
+function localDateISOScores(value, timeZone) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (isNaN(date.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(date);
+    const get = (type) => (parts.find((part) => part.type === type) || {}).value || '';
+    return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function addCalendarDaysScores(isoDate, days) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ''));
+    if (!match) return '';
+    const utc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + Number(days || 0)));
+    const year = utc.getUTCFullYear();
+    const month = String(utc.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(utc.getUTCDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function formatDayLabelScores(isoDate, now, timeZone) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ''));
+    if (!match) return '';
+    const today = localDateISOScores(scoresNow(now), timeZone);
+    if (isoDate === today) return 'Today';
+    if (isoDate === addCalendarDaysScores(today, 1)) return 'Tomorrow';
+    const utc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return new Intl.DateTimeFormat('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+    }).format(utc);
+}
+
+function formatClockScores(ms, timeZone) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: timeZone,
+        hour: 'numeric',
+        minute: '2-digit',
+    }).formatToParts(new Date(ms));
+    const get = (type) => (parts.find((part) => part.type === type) || {}).value || '';
+    return `${get('hour')}:${get('minute')} ${get('dayPeriod')}`.replace(/\s+/g, ' ').trim();
+}
+
+function dateOnlyDay(m) {
+    const raw = String((m && (m.date || m.startDate)) || '').trim();
+    const match = /^(\d{4}-\d{2}-\d{2})/.exec(raw);
+    if (!match) return '';
+    if (raw.includes('T') && !/T00:00:00/.test(raw)) return '';
+    return match[1];
+}
+
+function matchInstantMs(m) {
+    if (!m) return NaN;
+    if (m.startsAtUtc) {
+        const stamped = Date.parse(m.startsAtUtc);
+        if (!isNaN(stamped)) return stamped;
     }
-    return phaseLabel(m);
+    const raw = String(m.date || m.startDate || '').trim();
+    if (raw.includes('T') && !/T00:00:00/.test(raw)) {
+        const parsed = Date.parse(raw);
+        if (!isNaN(parsed)) return parsed;
+    }
+    const day = /^(\d{4}-\d{2}-\d{2})/.exec(raw);
+    const clock = m.time ? String(m.time).trim() : '';
+    const hm = /^(\d{1,2}):(\d{2})/.exec(clock);
+    if (day && hm && !(Number(hm[1]) === 0 && hm[2] === '00')) {
+        const hour = String(hm[1]).padStart(2, '0');
+        const parsed = Date.parse(`${day[1]}T${hour}:${hm[2]}:00Z`);
+        if (!isNaN(parsed)) return parsed;
+    }
+    return NaN;
+}
+
+function matchHasClock(m) {
+    return !isNaN(matchInstantMs(m));
+}
+
+function matchCalendarDayScores(m, timeZone) {
+    const instant = matchInstantMs(m);
+    if (!isNaN(instant)) return localDateISOScores(instant, timeZone);
+    return dateOnlyDay(m);
+}
+
+function formatMatchWhen(m, timeZone, now) {
+    const zone = scoresTimeZone(timeZone);
+    const day = matchCalendarDayScores(m, zone);
+    const dayText = formatDayLabelScores(day, now, zone);
+    if (matchHasClock(m)) {
+        const clock = formatClockScores(matchInstantMs(m), zone);
+        if (dayText && clock) return `${dayText}, ${clock}`;
+        return clock || dayText;
+    }
+    return dayText ? `${dayText} · Time TBA` : '';
+}
+
+const SCORES_TZ_NOTE = 'Match times shown in your time zone.';
+
+function syncScoresTzNote(doc) {
+    const note = doc && doc.getElementById ? doc.getElementById('scoresTzNote') : null;
+    if (note) note.textContent = SCORES_TZ_NOTE;
+}
+
+function formatMatchClock(m) {
+    if (!matchHasClock(m)) return '';
+    return formatClockScores(matchInstantMs(m), scoresTimeZone());
+}
+
+function scoreHasResult(m) {
+    if (!m) return false;
+    if (m.setScores && ((Array.isArray(m.setScores) && m.setScores.length) || String(m.setScores).trim())) return true;
+    if (m.winner != null && String(m.winner).trim()) return true;
+    if (m.winnerId != null && String(m.winnerId).trim()) return true;
+    if (m.finalResult && String(m.finalResult).trim()) return true;
+    return false;
+}
+
+function dataSaysWalkover(m) {
+    const status = String(m && m.status == null ? '' : m.status).trim().toLowerCase();
+    return status === 'walkover' || status === 'w/o';
+}
+
+function matchHasWinner(m) {
+    const winner = m && (m.winner != null && String(m.winner).trim() ? m.winner : m.winnerId);
+    return winner != null && String(winner).trim() !== '';
+}
+
+function resultNote(m) {
+    if (matchPhase(m) === 'finished' && !dataSaysWalkover(m) && !matchHasWinner(m)) {
+        return 'Result not available yet';
+    }
+    return '';
+}
+
+function statusText(m, timeZone, now) {
+    const zone = scoresTimeZone(timeZone);
+    const clock = scoresNow(now);
+    const phase = matchPhase(m);
+    if (phase === 'live') return 'Live';
+    if (phase === 'delayed') return 'Delayed';
+    if (dataSaysWalkover(m)) return 'W/O';
+    if (phase === 'finished') return 'Final';
+    const start = matchInstantMs(m);
+    if (!isNaN(start)) {
+        const elapsed = clock - start;
+        if (elapsed >= 12 * 60 * 60 * 1000) return 'No result yet';
+        if (elapsed >= 0) return 'Awaiting score';
+    }
+    const when = formatMatchWhen(m, zone, clock);
+    return when || 'Upcoming';
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    syncScoresTzNote(document);
 
     const HUB_INTERVAL_MS = 2 * 60 * 1000;
     let currentTournamentKey  = null;
@@ -454,7 +625,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let categoryFilter = null;
     let lastUpdatedAt = null;
     let updatedTimer = null;
-    let livescoreFetchedAt = null;
+    livescoreFetchedAt = null;
     let livescoreCount = 0;
     let lastLiveStatus = 'idle';
     let listMounted = false;
@@ -549,8 +720,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return (m && m.finalResult) || '';
     }
 
-    function gameText(m) {
-        if (m && m.isLive && m.currentGame) return formatGameScore(m.currentGame);
+    function gameText() {
         return '';
     }
 
@@ -772,6 +942,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (m.player1Key && m.player2Key && matchupCardPath(m.player1Key, m.player2Key)) {
             card.dataset.p1 = String(m.player1Key);
             card.dataset.p2 = String(m.player2Key);
+            card.dataset.tour = currentTour;
             card.tabIndex = 0;
             card.setAttribute('role', 'link');
         }
@@ -791,6 +962,8 @@ document.addEventListener('DOMContentLoaded', () => {
         head.appendChild(kicker);
         head.appendChild(game);
         card.appendChild(head);
+        const note = resultNote(m);
+        if (note) card.appendChild(el('p', 'smc-result-note', note));
 
         const event = el('div', 'smc-event');
         const tourney = el('span', 'smc-tournament');
@@ -816,20 +989,34 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!badge) return;
         const phase = matchPhase(m);
         const label = badge.querySelector('.smc-badge-label');
-        const staleLive = phase === 'live' && shouldShowStaleLive(livescoreCount, livescoreFetchedAt);
-        if (staleLive) {
-            const asOf = formatAsOfLabel(livescoreFetchedAt);
-            badge.className = 'smc-badge smc-badge-stale';
-            if (!asOf) {
-                badge.hidden = true;
-                if (label) label.textContent = '';
-                return;
+        const shown = matchDisplay(m);
+        badge.hidden = false;
+        if (shown && (shown.kind === 'last' || shown.kind === 'in-play')) {
+            badge.className = 'smc-badge smc-badge-last';
+            if (label) label.textContent = shown.label;
+            let asOfNode = badge.querySelector('.smc-badge-asof');
+            if (shown.asOf) {
+                if (!asOfNode) {
+                    asOfNode = el('span', 'smc-badge-asof');
+                    badge.appendChild(asOfNode);
+                }
+                asOfNode.textContent = shown.asOf;
+            } else if (asOfNode) {
+                asOfNode.remove();
             }
-            badge.hidden = false;
-            if (label) label.textContent = asOf;
+            const p1 = m.player1Name || 'Player';
+            const p2 = m.player2Name || 'Player';
+            const age = scoreAgeApi();
+            if (shown.kind === 'last' && age) {
+                badge.setAttribute('aria-label', age.lastScoreAria(p1, p2, shown.score, livescoreFetchedAt, undefined, Date.now()));
+            } else {
+                badge.removeAttribute('aria-label');
+            }
             return;
         }
-        badge.hidden = false;
+        badge.removeAttribute('aria-label');
+        const staleAsOf = badge.querySelector('.smc-badge-asof');
+        if (staleAsOf) staleAsOf.remove();
         badge.className = 'smc-badge smc-badge-' + phase;
         if (label) label.textContent = statusText(m);
     }
@@ -997,34 +1184,44 @@ document.addEventListener('DOMContentLoaded', () => {
         paintWinner(row, live);
     }
 
-    function paintStaleBanner(stale) {
+    function paintStaleBanner() {
         const host = document.querySelector('.scores-digest .hub-container');
-        const existing = document.getElementById('scoresStaleBanner');
-        if (!stale) {
-            if (existing) existing.remove();
+        if (!host) return;
+        let note = document.getElementById('scoresUpdatedNote');
+        if (!flatMatches.length) {
+            if (note) note.remove();
             return;
         }
-        const banner = existing || el('p', 'scores-stale-banner');
-        banner.id = 'scoresStaleBanner';
-        banner.setAttribute('role', 'status');
-        banner.textContent = STALE_LIVE_BANNER;
-        if (!existing && host) host.insertBefore(banner, host.firstChild);
+        if (!note) {
+            note = el('p', 'scores-updated-note');
+            note.id = 'scoresUpdatedNote';
+            host.insertBefore(note, host.firstChild);
+        }
+        const age = scoreAgeApi();
+        note.textContent = age ? age.pageNote(livescoreFetchedAt, Date.now()) : "Scores haven't been updated yet.";
+    }
+
+    function anyCurrentlyLive() {
+        const age = scoreAgeApi();
+        return (flatMatches || []).some(m => age ? age.isCurrentlyLive(m, livescoreFetchedAt, Date.now()) : !!(m && m.isLive));
     }
 
     function syncStaleLiveView() {
-        const stale = shouldShowStaleLive(livescoreCount, livescoreFetchedAt);
-        paintStaleBanner(stale);
+        paintStaleBanner();
+        const liveNow = anyCurrentlyLive();
         const pill = document.getElementById('liveStatusPill');
         if (pill) {
-            pill.hidden = stale;
-            if (!stale) {
-                pill.className = `live-status-pill live-status-${lastLiveStatus}`;
-                pill.textContent = lastLiveStatus === 'connected' ? '● Live'
-                    : lastLiveStatus === 'idle' ? 'No live matches'
-                    : '⚠ Reconnecting…';
-            }
+            pill.hidden = false;
+            const lastScore = !liveNow && lastLiveStatus === 'connected';
+            pill.className = 'live-status-pill ' + (liveNow
+                ? 'live-status-connected'
+                : lastScore ? 'live-status-last' : 'live-status-' + lastLiveStatus);
+            pill.textContent = liveNow ? 'Live'
+                : lastLiveStatus === 'idle' ? 'No live matches'
+                : lastScore ? 'Last score'
+                : '⚠ Reconnecting…';
         }
-        setScoresNavLive(!stale && lastLiveStatus === 'connected');
+        setScoresNavLive(liveNow);
         document.querySelectorAll('#scoresList .smc[data-match-key]').forEach(row => {
             const match = flatMatches.find(m => matchKeyOf(m) === row.dataset.matchKey);
             if (match) paintRow(row, match, { flash: false });
@@ -1040,21 +1237,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function stampDigestUpdated(iso) {
-        lastUpdatedAt = iso ? new Date(iso) : new Date();
+    function stampDigestUpdated() {
         paintDigestUpdated();
-        clearTimeout(updatedTimer);
-        updatedTimer = setTimeout(function tick() {
-            paintDigestUpdated();
-            updatedTimer = setTimeout(tick, 1000);
-        }, 1000);
     }
 
     function paintDigestUpdated() {
         const node = document.getElementById('digestUpdated');
-        if (!node || !lastUpdatedAt) return;
-        const secs = Math.max(0, Math.floor((Date.now() - lastUpdatedAt.getTime()) / 1000));
-        node.textContent = `Updated ${secs}s ago`;
+        if (!node) return;
+        node.textContent = '';
+        node.hidden = true;
     }
 
     function setScoresNavLive(on) {
@@ -1200,6 +1391,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 categoryFilter = null;
                 paintHeader(null);
                 renderFlatList([]);
+                syncStaleLiveView();
                 return;
             }
 
@@ -1212,6 +1404,7 @@ document.addEventListener('DOMContentLoaded', () => {
             categoryFilter = resolveCategory(merged);
             paintHeader(data.tournament);
             renderFlatList(merged);
+            syncStaleLiveView();
             ensureLiveEngine(merged, !!(opts && opts.explicit));
 
         } catch (err) {
@@ -1248,7 +1441,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.target.closest('button, a, input, select, textarea')) return;
             const card = event.target.closest('.smc[data-p1][data-p2]');
             if (!card) return;
-            const href = matchupCardPath(card.dataset.p1, card.dataset.p2);
+            const href = matchupCardPath(card.dataset.p1, card.dataset.p2, card.dataset.tour);
             if (!href) return;
             event.preventDefault();
             event.stopPropagation();
@@ -1258,7 +1451,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             const card = event.target.closest('.smc[data-p1][data-p2]');
             if (!card || event.target !== card) return;
-            const href = matchupCardPath(card.dataset.p1, card.dataset.p2);
+            const href = matchupCardPath(card.dataset.p1, card.dataset.p2, card.dataset.tour);
             if (!href) return;
             event.preventDefault();
             window.location.assign(href);
@@ -1281,6 +1474,11 @@ document.addEventListener('DOMContentLoaded', () => {
             scheduleHubPoll();
         }
     });
+
+    setInterval(() => {
+        if (document.hidden) return;
+        syncStaleLiveView();
+    }, 30 * 1000);
 
     loadHub();
     scheduleHubPoll();

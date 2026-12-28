@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { buildMatchRow } from './shell/matchRow.js';
 import {
     SCHEDULE_UPDATING,
-    SCORES_BEHIND,
     STATUS_STALE_MS,
     compareStatusOrder,
     formatClock,
@@ -184,8 +183,9 @@ describe('row order inside a tournament group', () => {
         expect(ids.indexOf('up-early')).toBeLessThan(ids.indexOf('up-late'));
         expect(ids.indexOf('up-late')).toBeLessThan(ids.indexOf('tba'));
         expect(ids.indexOf('tba')).toBeLessThan(ids.indexOf('delayed'));
-        expect(ids.indexOf('delayed')).toBeLessThan(ids.indexOf('wo'));
-        expect(ids.slice(ids.indexOf('wo'))).toEqual(['wo', 'cancel', 'final-new', 'final-old']);
+        expect(ids).not.toContain('final-old');
+        expect(today.today.earlierHeading).toBe('Earlier today');
+        expect(today.today.earlierGroups[0].rows.map((row) => row.id)).toContain('final-old');
         const schedule = viewAt('/schedule', PHOENIX, '');
         const day = schedule.schedule.days.find((item) => item.date === '2026-11-15');
         expect(day.groups.map((group) => group.id)).toEqual(['t-atp', 't-wta']);
@@ -214,32 +214,34 @@ describe('local time in America/Phoenix and Europe/London', () => {
         const londonLater = london.schedule.days.find((item) => item.date === '2026-11-16');
         const phoenixRow = rowById(phoenixDay.groups, 'up-early');
         const londonRow = rowById(london.schedule.days.find((item) => item.date === '2026-11-15').groups, 'up-early');
-        expect(phoenixRow.timeText).toBe('12:30 PM');
+        expect(phoenixRow.timeText).toBe('Today, 12:30 PM');
         expect(phoenixRow.slot).toBe('');
-        expect(londonRow.timeText).toBe('7:30 PM');
-        expect(rowById(phoenixDay.groups, 'cross').timeText).toBe('6:30 PM');
+        expect(londonRow.timeText).toBe('Today, 7:30 PM');
+        expect(rowById(phoenixDay.groups, 'cross').timeText).toBe('Today, 6:30 PM');
         expect(london.schedule.days.find((item) => item.date === '2026-11-15').groups[0].rows.map((row) => row.id)).not.toContain('cross');
-        expect(rowById(londonLater.groups, 'cross').timeText).toBe('1:30 AM');
+        expect(rowById(londonLater.groups, 'cross').timeText).toBe('Tomorrow, 1:30 AM');
         expect(phoenix.schedule.days.find((item) => item.date === '2026-11-18').label).toBe('Wed, Nov 18');
         expect(london.schedule.days.find((item) => item.date === '2026-11-18').label).toBe('Wed, Nov 18');
-        expect(rowById(phoenixDay.groups, 'delayed').detail).toBe('12:00 PM');
+        expect(rowById(phoenixDay.groups, 'delayed').detail).toBe('Today, 12:00 PM');
         expect(rowById(phoenixDay.groups, 'delayed').slot).toBe('Delayed');
     });
 
     it('uses the exact chip copy and degrades when the new fields are absent', () => {
         const phoenix = viewAt('/today', PHOENIX, '');
         const rows = phoenix.today.groups[0].rows;
+        const earlier = phoenix.today.earlierGroups[0].rows;
         const live = rows.find((row) => row.id === 'live');
         const tba = rows.find((row) => row.id === 'tba');
         const delayed = rows.find((row) => row.id === 'delayed');
-        const finalRow = rows.find((row) => row.id === 'final-new');
-        const wo = rows.find((row) => row.id === 'wo');
-        const cancel = rows.find((row) => row.id === 'cancel');
+        const finalRow = rows.find((row) => row.id === 'final-new') || earlier.find((row) => row.id === 'final-new');
+        const wo = rows.find((row) => row.id === 'wo') || earlier.find((row) => row.id === 'wo');
+        const cancel = rows.find((row) => row.id === 'cancel') || earlier.find((row) => row.id === 'cancel');
         expect(live.slot).toBe('Live');
         expect(live.detail).toBe('6-4 3-2');
         expect(live.liveLabel).toBe('Live, <script> vs Bob, 6-4 3-2');
-        expect(tba.slot).toBe('Scheduled');
-        expect(tba.detail).toBe('Time TBA');
+        expect(tba.slot).toBe('');
+        expect(tba.timeText).toBe('Today · Time TBA');
+        expect(tba.detail).toBe('');
         expect(delayed.slot).toBe('Delayed');
         expect(finalRow.slot).toBe('Final');
         expect(finalRow.detail).toBe('7-6 6-4');
@@ -249,36 +251,31 @@ describe('local time in America/Phoenix and Europe/London', () => {
         expect(wo.winnerSide).toBe('p2');
         expect(cancel.slot).toBe('Cancelled');
         expect(cancel.detail).toBe('');
-        expect(presentMatch({}).detail).toBe('Time TBA');
-        expect(presentMatch({}).slot).toBe('Scheduled');
-        expect(presentMatch({ startsAtUtc: '2026-11-15T19:30:00.000Z' }, LONDON).timeText).toBe('7:30 PM');
-        expect(presentMatch({ startsAtUtc: '2026-11-15T19:30:00.000Z' }, LONDON).slot).toBe('');
-        expect(presentMatch({ isLive: true, setScores: ['1-1'] }).slot).toBe('Live');
-        expect(presentMatch({ status: 'Not Started', isLive: true, setScores: ['1-1'] }).slot).toBe('Live');
-        expect(presentMatch({ winnerId: 'p1' }).slot).toBe('W/O');
-        expect(presentMatch({ winner: 'p9', setScores: ['6-4'] }).slot).toBe('Final');
-        expect(presentMatch({ status: 'Walkover', winnerId: 'p2', setScores: ['6-1'] }).detail).toBe('');
+        expect(presentMatch({}, PHOENIX, NOW).detail).toBe('Time TBA');
+        expect(presentMatch({}, PHOENIX, NOW).slot).toBe('Scheduled');
+        expect(presentMatch({ startsAtUtc: '2026-11-15T19:30:00.000Z' }, LONDON, NOW).timeText).toBe('Today, 7:30 PM');
+        expect(presentMatch({ startsAtUtc: '2026-11-15T19:30:00.000Z' }, LONDON, NOW).slot).toBe('');
+        expect(presentMatch({ isLive: true, setScores: ['1-1'] }, LONDON, NOW).slot).toBe('Live');
+        expect(presentMatch({ status: 'Not Started', isLive: true, setScores: ['1-1'] }, LONDON, NOW).slot).toBe('Live');
+        expect(presentMatch({ winnerId: 'p1' }, PHOENIX, NOW).slot).toBe('Final');
+        expect(presentMatch({ winnerId: 'p1' }, PHOENIX, NOW).slot).not.toBe('W/O');
+        expect(presentMatch({ winner: 'p9', setScores: ['6-4'] }, PHOENIX, NOW).slot).toBe('Final');
+        expect(presentMatch({ status: 'Walkover', winnerId: 'p2', setScores: ['6-1'] }, PHOENIX, NOW).detail).toBe('');
+        expect(presentMatch({ status: 'walkover', winnerId: 'p2' }, PHOENIX, NOW).slot).toBe('W/O');
     });
 });
 
-describe('stale score footnote', () => {
-    it('appears only after statusAsOf is older than 10 minutes', () => {
+describe('score age footnote', () => {
+    it('shows the feed update time and treats a missing time as not updated', () => {
         const older = new Date(NOW - STATUS_STALE_MS - 1).toISOString();
         const exact = new Date(NOW - STATUS_STALE_MS).toISOString();
-        const fresher = new Date(NOW - STATUS_STALE_MS + 1).toISOString();
-        expect(scoresBehindNote(older, NOW)).toBe(SCORES_BEHIND);
-        expect(scoresBehindNote(exact, NOW)).toBe('');
-        expect(scoresBehindNote(fresher, NOW)).toBe('');
-        expect(scoresBehindNote('', NOW)).toBe('');
-        expect(scoresBehindNote(undefined, NOW)).toBe('');
-        expect(scoresBehindNote('not-a-date', NOW)).toBe('');
-        expect(viewAt('/today', PHOENIX, older).today.scoresNote).toBe('Scores may be a few minutes behind.');
-        expect(viewAt('/today', LONDON, exact).today.scoresNote).toBe('');
-        expect(viewAt('/today', PHOENIX, '').today.scoresNote).toBe('');
-        expect(viewAt('/today', PHOENIX, fresher).banner).not.toContain(SCORES_BEHIND);
-        const schedule = viewAt('/schedule', PHOENIX, older);
-        expect(JSON.stringify(schedule.schedule)).not.toContain(SCORES_BEHIND);
+        expect(viewAt('/today', PHOENIX, older).today.scoresNote).toMatch(/^Scores updated /);
+        expect(viewAt('/today', LONDON, exact).today.scoresNote).toMatch(/^Scores updated /);
+        expect(viewAt('/today', PHOENIX, '').today.scoresNote).toMatch(/^Scores updated /);
+        expect(viewAt('/schedule', PHOENIX, older).schedule.scoresNote).toMatch(/^Scores updated /);
+        expect(viewAt('/schedule', PHOENIX, older).schedule.scoresNote).not.toMatch(/^as of /);
         expect(SCHEDULE_UPDATING).toBe('Schedule is updating. Check back soon.');
+        expect(read('./shell/derive.js')).not.toMatch(/Scores may be a few minutes behind/);
     });
 });
 
@@ -287,7 +284,7 @@ describe('reduced motion and text rendering', () => {
         const css = read('./shell/sprint1.css');
         expect(css).toMatch(/@keyframes s1-live-pulse/);
         expect(css).toMatch(/\.s1-live-dot\s*\{[^}]*animation:\s*s1-live-pulse/);
-        expect(css).toMatch(/\.s1-match\s*\{[^}]*height:\s*44px/);
+        expect(css).toMatch(/\.s1-match\s*\{[^}]*min-height:\s*44px/);
         const queries = css.split('@media').slice(1).join('\n');
         expect(queries).not.toMatch(/\.s1-match\s*\{/);
         const block = css.match(/@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)\s*\{([\s\S]*?)\n\}/);
@@ -313,9 +310,9 @@ describe('reduced motion and text rendering', () => {
         expect(painter).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML|document\.write/);
         expect(view).toMatch(/`Live, \$\{side1\.name\} vs \$\{side2\.name\}, \$\{liveScore\}`/);
         expect(view).not.toMatch(/\.innerHTML|insertAdjacentHTML/);
-        expect(page.match(/<script/g)).toHaveLength(5);
+        expect(page.match(/<script/g)).toHaveLength(6);
         expect(page).not.toMatch(/auth\.js/);
-        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v58'/);
+        expect(read('./sw.js')).toMatch(/CACHE_VERSION\s*=\s*'tw-v65'/);
 
         const doc = createDoc();
         const host = doc.createElement('div');

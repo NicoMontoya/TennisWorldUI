@@ -105,10 +105,17 @@ function decodeId(part) {
     }
 }
 
-export function matchupPath(a, b) {
+function tourSegment(tour) {
+    const value = String(tour || '').trim().toLowerCase();
+    return value === 'atp' || value === 'wta' ? value : '';
+}
+
+export function matchupPath(a, b, tour) {
     const pair = sortPair(a, b);
     if (!pair) return '';
-    return `/matchup/${encodeId(pair[0])}-${encodeId(pair[1])}`;
+    const segment = `${encodeId(pair[0])}-${encodeId(pair[1])}`;
+    const tourPart = tourSegment(tour);
+    return tourPart ? `/matchup/${tourPart}/${segment}` : `/matchup/${segment}`;
 }
 
 export function parseMatchupSegment(segment) {
@@ -128,15 +135,28 @@ export function parseMatchupSegment(segment) {
 
 export function parseMatchupPath(pathname) {
     const path = String(pathname || '/').split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+    const scoped = path.match(/\/matchup\/(atp|wta)\/([^/]+)$/i);
+    if (scoped) {
+        const parsed = parseMatchupSegment(scoped[2]);
+        if (!parsed || parsed.invalid) return parsed;
+        const tour = scoped[1].toLowerCase();
+        return {
+            ...parsed,
+            tour: tour === 'wta' ? 'WTA' : 'ATP',
+            tourCase: scoped[1] !== tour,
+        };
+    }
     const match = path.match(/\/matchup\/([^/]+)$/);
     if (!match) return null;
     return parseMatchupSegment(match[1]);
 }
 
-export function matchupRequestUrl(a, b) {
+export function matchupRequestUrl(a, b, tour) {
     const pair = sortPair(a, b);
     if (!pair) return '';
-    return `/api/matchup?a=${encodeURIComponent(pair[0])}&b=${encodeURIComponent(pair[1])}`;
+    const tourPart = tourSegment(tour);
+    const tourQuery = tourPart ? `&tour=${tourPart.toUpperCase()}` : '';
+    return `/api/matchup?a=${encodeURIComponent(pair[0])}&b=${encodeURIComponent(pair[1])}${tourQuery}`;
 }
 
 export function formatLongDate(iso) {
@@ -228,7 +248,7 @@ export function displayScore(score, sets) {
     const fromSets = formatSetScores(sets);
     const raw = fromSets || String(score || '').trim();
     if (!raw) return '';
-    if (/^(w\/o|walkover)$/i.test(raw)) return 'W/O';
+    if (/^(w\/o|walkover)$/i.test(raw)) return 'Walkover';
     return raw
         .replace(/(\d)\s*-\s*(\d)/g, `$1${EN}$2`)
         .replace(/\bRET\b/gi, 'Ret.');
@@ -412,7 +432,7 @@ export function lastMetLine(meeting, players) {
     const eventLabel = year && event && !event.includes(year) ? `${event} ${year}` : event;
     const winner = (players || []).find((player) => String(player.id) === String(meeting.winnerId));
     const who = winner ? lastName(winner.name) : '';
-    const score = displayScore(meeting.score, meeting.setScores);
+    const score = meeting.walkover ? 'Walkover' : displayScore(meeting.score, meeting.setScores);
     const result = who && score ? `${who} won ${score}` : (who || score);
     const bits = [eventLabel, meeting.round, result].map((bit) => String(bit || '').trim()).filter(Boolean);
     if (!bits.length) return '';
@@ -456,7 +476,7 @@ function meetingRows(meetings, players) {
             surfaceId,
             surface: surfaceId.charAt(0).toUpperCase() + surfaceId.slice(1),
             round: String(meeting.round || ''),
-            score: displayScore(meeting.score, meeting.setScores),
+            score: meeting.walkover ? 'Walkover' : displayScore(meeting.score, meeting.setScores),
             winner: winner ? winner.name : '',
             noStats: meeting.hasStats !== true,
             challenger: meetingLevel(meeting) === 'challenger',

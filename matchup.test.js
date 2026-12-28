@@ -90,22 +90,26 @@ function show(payload, options) {
 
 describe('matchup path', () => {
     it('sorts the pair and keeps both orders on one path', () => {
-        expect(matchupPath('47275', '33648')).toBe('/matchup/33648-47275');
-        expect(matchupPath('33648', '47275')).toBe('/matchup/33648-47275');
-        expect(matchupRequestUrl('47275', '33648')).toBe('/api/matchup?a=33648&b=47275');
+        expect(matchupPath('47275', '33648', 'ATP')).toBe('/matchup/atp/33648-47275');
+        expect(matchupPath('33648', '47275', 'WTA')).toBe('/matchup/wta/33648-47275');
+        expect(matchupRequestUrl('47275', '33648', 'ATP')).toBe('/api/matchup?a=33648&b=47275&tour=ATP');
         expect(sortPair('33648', '33648')).toBeNull();
-        expect(matchupPath('p-blake', 'p-avery')).toBe('/matchup/p%2Davery-p%2Dblake');
+        expect(matchupPath('p-blake', 'p-avery', 'atp')).toBe('/matchup/atp/p%2Davery-p%2Dblake');
         const reversed = parseMatchupPath('/matchup/47275-33648');
         expect(reversed).toMatchObject({ a: '33648', b: '47275', swapped: true, invalid: false });
+        expect(parseMatchupPath('/matchup/wta/47275-33648')).toMatchObject({
+            a: '33648', b: '47275', swapped: true, invalid: false, tour: 'WTA',
+        });
         expect(parseMatchupPath('/matchup/33648-33648').invalid).toBe(true);
         expect(parseMatchupPath('/matchup/%3Cscript%3Ealert(1)%3C%2Fscript%3E-33648').invalid).toBe(true);
-        expect(parseLocation('/matchup/47275-33648', '').view).toBe('matchup');
+        expect(parseLocation('/matchup/atp/47275-33648', '').view).toBe('matchup');
+        expect(parseLocation('/matchup/atp/47275-33648', '').tour).toBe('ATP');
         expect(parseLocation('/matchup/47275-33648', '?surface=grass&span=12m')).toMatchObject({
             surface: 'grass',
             span: '12m',
         });
-        const route = parseLocation('/matchup/33648-47275', '?sample=1');
-        expect(hrefFor(route, '/matchup/33648-47275')).toBe('/matchup/33648-47275?sample=1');
+        const route = parseLocation('/matchup/atp/33648-47275', '?sample=1');
+        expect(hrefFor(route, '/matchup/atp/33648-47275')).toBe('/matchup/atp/33648-47275?sample=1');
     });
 
     it('does not echo a bad link', () => {
@@ -279,7 +283,8 @@ describe('matchup states', () => {
             expect(view.text).not.toContain('6\u20137(7)');
             expect(view.text).toContain('5\u20130 Ret.');
             expect(view.text).not.toContain('RET');
-            expect(view.text).toContain('W/O');
+            expect(view.text).toContain('Walkover');
+            expect(view.text).not.toContain('W/O');
             expect(view.text).toContain('US Open 2024');
             expect(view.text).not.toContain('Us Open');
             expect(view.text).toContain('ATP Finals 2025');
@@ -298,7 +303,7 @@ describe('matchup states', () => {
         expect(formatSetScores([{ p1: 6, p2: 7, tiebreak: { p1: 7, p2: 8 } }])).toBe('6\u20137(8)');
         expect(formatSetScores([{ p1: 7, p2: 6, tiebreak: { p1: 7, p2: 8 } }])).toBe('7\u20136(8)');
         expect(displayScore('5-0 RET')).toBe('5\u20130 Ret.');
-        expect(displayScore('W/O')).toBe('W/O');
+        expect(displayScore('W/O')).toBe('Walkover');
     });
 
     it('does not present missing stored history as a confirmed 0-0', () => {
@@ -588,7 +593,7 @@ describe('matchup client never calls upstream', () => {
         const shell = read('./shell/sprint1.js');
         expect(shell).not.toMatch(/^import .*matchupFixtures/m);
         expect(shell).toMatch(/gateOpen\(\)\s*\?\s*import\('\.\/matchupFixtures\.js'\)/);
-        expect(shell).toMatch(/:\s*loadMatchup\(route\.pair\.a, route\.pair\.b\)/);
+        expect(shell).toMatch(/:\s*loadMatchup\(route\.pair\.a, route\.pair\.b, null, route\.pair\.tour \|\| route\.tour\)/);
         ['shell/matchup.js', 'shell/matchupView.js', 'shell/matchupClient.js', 'scores.js', 'sw.js'].forEach((file) => {
             const src = read(`./${file}`);
             expect(src).not.toMatch(/matchupFixtures|sinner-alcaraz|Wimbledon/);
@@ -650,7 +655,7 @@ describe('matchup client never calls upstream', () => {
             respondWith(promise) { apiHandled = promise; },
         });
         await apiHandled;
-        expect(opened).toEqual(['tw-v58-api']);
+        expect(opened).toEqual(['tw-v65-api']);
     });
 });
 
@@ -682,7 +687,7 @@ describe('entry points', () => {
             viewer: { signedIn: false, displayName: '', follows: [] },
         });
         const row = view.today.groups[0].rows[0];
-        expect(row.href).toBe('/matchup/33648-47275');
+        expect(row.href).toBe('/matchup/atp/33648-47275');
         expect(row.nav).toBe('view');
         const doc = {
             createElement,
@@ -692,7 +697,7 @@ describe('entry points', () => {
         };
         const node = buildMatchRow(doc, row);
         const link = walk(node).find((item) => String(item.className).includes('s1-match-open'));
-        expect(link.attrs.href).toBe('/matchup/33648-47275');
+        expect(link.attrs.href).toBe('/matchup/atp/33648-47275');
         expect(link.attrs['data-nav']).toBe('view');
         const score = walk(link).find((item) => String(item.className).includes('s1-match-detail') || String(item.className).includes('s1-chip'));
         expect(score).toBeTruthy();
@@ -713,6 +718,7 @@ describe('entry points', () => {
                 player1Name: 'Jannik Sinner',
                 player2Key: '33648',
                 player2Name: 'Carlos Alcaraz',
+                tour: 'ATP',
                 pick: '47275',
                 savedPick: '47275',
                 locked: false,
@@ -728,7 +734,7 @@ describe('entry points', () => {
         expect(link.tagName).toBe('A');
         expect(link.getAttribute('data-nav')).toBe('view');
         expect(link.getAttribute('data-action')).toBeNull();
-        expect(link.attrs.href).toBe('/matchup/33648-47275');
+        expect(link.attrs.href).toBe('/matchup/atp/33648-47275');
         const insideButton = walk(host).some((node) => node.tagName === 'BUTTON' && walk(node).includes(link));
         expect(insideButton).toBe(false);
         const picked = walk(host).find((node) => node.getAttribute && node.getAttribute('data-player-key') === '47275');
@@ -773,7 +779,9 @@ describe('entry points', () => {
 
     it('serves the matchup preview from fixtures and still blocks /api', () => {
         expect(classify('/matchup/33648-47275')).toBe('shell');
+        expect(classify('/matchup/atp/33648-47275')).toBe('shell');
         expect(ensureSample('/matchup/33648-47275')).toBe('/matchup/33648-47275?sample=1');
+        expect(ensureSample('/matchup/wta/33648-47275')).toBe('/matchup/wta/33648-47275?sample=1');
         expect(classify('/api/matchup')).toBe('block-api');
         expect(fixtureResult({ pair: { a: '33648', b: '47275' }, mu: '' }).data.statsThrough).toBe('2026-05-25');
         expect(fixtureResult({ pair: { a: '33648', b: '47275' }, mu: 'error' }).ok).toBe(false);
