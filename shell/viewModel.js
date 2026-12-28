@@ -32,7 +32,7 @@ import {
 } from './derive.js';
 import { matchupPath } from './matchup.js';
 import { hrefFor } from './router.js';
-import { RANKINGS_ERROR, presentStandings } from './standings.js';
+import { RANKINGS_ERROR, displayCountry, presentStandings } from './standings.js';
 import '../scoreAge.js';
 
 function scoreAge() {
@@ -687,17 +687,66 @@ function liveRankingsModel(standings, route) {
     ));
 }
 
+function standingPlayer(row, tour) {
+    if (!row || !row.id) return null;
+    return {
+        id: row.id,
+        tour,
+        name: row.name,
+        country: row.country || '',
+        rank: row.rankValue != null ? row.rankValue : null,
+        rankMove: row.movement,
+        points: row.points || '',
+        age: null,
+        recentResults: [],
+        surfaces: null,
+        career: [],
+    };
+}
+
 function overlayStanding(player, standings, tour) {
-    if (!player || !standings || standings.status !== 'ready' || standings.tour !== tour || !standings.byId) {
+    if (!standings || standings.status !== 'ready' || standings.tour !== tour || !standings.byId) {
         return player;
     }
-    const row = standings.byId[player.id];
+    const row = player && standings.byId[player.id];
+    if (!player) return standingPlayer(row, tour);
     if (!row) return player;
     return {
         ...player,
+        name: row.name || player.name,
         rank: row.rankValue != null ? row.rankValue : player.rank,
         country: row.country || player.country,
+        rankMove: row.movement != null ? row.movement : player.rankMove,
+        points: row.points || player.points || '',
     };
+}
+
+function playersForView(players, standings, tour, entityId) {
+    const next = new Map([...players.entries()].map(([key, player]) => (
+        [key, overlayStanding(player, standings, tour)]
+    )));
+    if (!entityId || !standings || standings.status !== 'ready' || standings.tour !== tour || !standings.byId) {
+        return next;
+    }
+    const key = `${tour}:${entityId}`;
+    if (!next.get(key) && standings.byId[entityId]) {
+        next.set(key, standingPlayer(standings.byId[entityId], tour));
+    }
+    return next;
+}
+
+export function playerHeaderLine(player) {
+    if (!player) return '';
+    const bits = [];
+    if (player.move && player.move.dir && player.move.dir !== 'flat' && player.move.glyph) {
+        bits.push(player.move.glyph);
+    }
+    if (player.country) bits.push(player.country);
+    if (player.tour) bits.push(player.tour);
+    if (player.rank) bits.push(player.rank);
+    if (player.points) bits.push(player.points);
+    if (player.move && player.move.text) bits.push(player.move.text);
+    return bits.filter(Boolean).join(' · ');
 }
 
 function tournamentOnTour(data, tournamentId, tour) {
@@ -746,7 +795,9 @@ function playerModel(data, route, players, now, timeZone) {
         rank: player.rank != null ? `#${player.rank}` : '',
         move: rankMoveLabel(player.rankMove),
         age: player.age != null ? `Age ${player.age}` : '',
-        country: player.country,
+        country: displayCountry(player.country) || player.country || '',
+        tour: player.tour === 'WTA' ? 'WTA' : (player.tour === 'ATP' ? 'ATP' : ''),
+        points: player.points ? `${player.points} pts` : '',
         form: formStrip(player),
         surfaces: ['hard', 'clay', 'grass'].map((surface) => surfaceRecord(player, surface)).filter(Boolean),
         career: Array.isArray(player.career) ? player.career.map((point) => ({ age: point.age, wins: point.wins })) : [],
@@ -883,9 +934,7 @@ export function buildView({ data, route, now, timeZone, viewer, standings }) {
     }
     if (route.view === 'tournament') view.tournament = tournamentModel(data, baseRoute, players, clock, timeZone);
     if (route.view === 'player') {
-        const rankedPlayers = sample ? players : new Map([...players.entries()].map(([id, player]) => (
-            [id, overlayStanding(player, standings, route.tour)]
-        )));
+        const rankedPlayers = sample ? players : playersForView(players, standings, route.tour, route.entityId);
         view.player = playerModel(data, baseRoute, rankedPlayers, clock, timeZone) || { missing: true };
     }
 

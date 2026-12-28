@@ -10,7 +10,7 @@ import {
     standingsKey,
     standingsPath,
 } from './shell/standings.js';
-import { buildView } from './shell/viewModel.js';
+import { buildView, playerHeaderLine } from './shell/viewModel.js';
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const NOW = Date.parse('2026-12-24T16:00:00.000Z');
@@ -300,6 +300,62 @@ describe('live rankings view', () => {
         expect(view.player.country).toBe('Germany');
     });
 
+    it('opens a standings-only player on ATP and WTA without mixing shared ids', () => {
+        const atp = normalizeStandingsPayload(payload('ATP', [
+            row({ rank: 4, playerKey: '83795', name: 'Jaime Faria', country: 'Portugal', points: 1200, tour: 'ATP', movement: 0 }),
+        ]), 'ATP');
+        const wta = normalizeStandingsPayload(payload('WTA', [
+            row({ rank: 8, playerKey: '83795', name: 'Alana Subasic', country: 'Montenegro', points: 640, tour: 'WTA', movement: 0 }),
+        ]), 'WTA');
+        const atpView = liveView('/p/atp/83795', '', { status: 'ready', ...atp });
+        expect(atpView.player.missing).toBe(false);
+        expect(atpView.player.name).toBe('Jaime Faria');
+        expect(atpView.player.rank).toBe('#4');
+        expect(atpView.player.country).toBe('Portugal');
+        expect(atpView.player.points).toBe('1,200 pts');
+        expect(atpView.player.tour).toBe('ATP');
+        expect(atpView.player.next).toBeNull();
+        const wtaView = liveView('/p/wta/83795', '?tour=WTA', { status: 'ready', ...wta });
+        expect(wtaView.player.name).toBe('Alana Subasic');
+        expect(wtaView.player.rank).toBe('#8');
+        expect(wtaView.player.country).toBe('Montenegro');
+        expect(wtaView.player.points).toBe('640 pts');
+        expect(wtaView.player.tour).toBe('WTA');
+        const crossed = liveView('/p/wta/83795', '?tour=WTA', { status: 'ready', ...atp });
+        expect(crossed.player.missing).toBe(true);
+        const unknown = liveView('/p/atp/999001', '', { status: 'ready', ...atp });
+        expect(unknown.player.missing).toBe(true);
+        expect(JSON.stringify(unknown.player)).not.toMatch(/999001/);
+    });
+
+    it('joins the player header without a leading lone dash', () => {
+        expect(playerHeaderLine({
+            country: '',
+            tour: 'ATP',
+            rank: '#1',
+            points: '10,350 pts',
+            move: { glyph: '–', text: 'No move', dir: 'flat' },
+        })).toBe('ATP · #1 · 10,350 pts · No move');
+        expect(playerHeaderLine({
+            country: 'Spain',
+            tour: '',
+            rank: '#1',
+            points: '',
+            move: { glyph: '–', text: 'No move', dir: 'flat' },
+        })).toBe('Spain · #1 · No move');
+        expect(playerHeaderLine({
+            country: '',
+            tour: '',
+            rank: '#1',
+            points: '',
+            move: { glyph: '–', text: 'No move', dir: 'flat' },
+        })).toBe('#1 · No move');
+        expect(playerHeaderLine({
+            rank: '#1',
+            move: { glyph: '–', text: 'No move', dir: 'flat' },
+        })).not.toMatch(/^–/);
+    });
+
     it('does not use Schedule is updating for live rankings copy', () => {
         const loading = liveView('/rankings', '', { status: 'loading', tour: 'ATP', rows: [] });
         expect(loading.rankings.loading).toBe('Loading rankings…');
@@ -324,6 +380,9 @@ describe('rankings shell boundaries', () => {
         expect(app).toMatch(/RANKINGS_SKIP/);
         expect(read('./shell/standings.js')).toMatch(/Skip rankings list/);
         expect(render).toMatch(/\['Rank', 'Player', 'Points'\]/);
+        expect(render).toMatch(/scope', 'col'/);
+        expect(read('./shell/sprint1.css')).toMatch(/overflow-wrap:\s*anywhere/);
+        expect(read('./shell/sprint1.css')).toMatch(/min-width:\s*0/);
         expect(render).toMatch(/aria-hidden/);
         expect(render).toMatch(/s1-rank-country/);
         expect(render).not.toMatch(/Age|Move|No move/);

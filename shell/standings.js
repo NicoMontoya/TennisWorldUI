@@ -104,6 +104,7 @@ export function normalizeStandingRow(raw, tour) {
     const rowTour = textField(raw.tour).toUpperCase();
     if (rowTour && TOURS.has(rowTour) && rowTour !== standingsTour(tour)) return null;
     const rankValue = integerOrNull(raw.rank);
+    const movement = integerOrNull(raw.movement);
     return {
         id,
         key: standingsKey(tour, id),
@@ -113,6 +114,7 @@ export function normalizeStandingRow(raw, tour) {
         name,
         country: textField(raw.country),
         points: pointsLabel(raw.points),
+        movement,
         rankingDate: rankingDateValue(raw.rankingDate),
     };
 }

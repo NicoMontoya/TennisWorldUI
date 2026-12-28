@@ -48,7 +48,7 @@ import {
     viewerFromSession,
     NETWORK_ERROR,
 } from './session.js';
-import { SCHEDULE_UPDATING, buildView } from './viewModel.js';
+import { SCHEDULE_UPDATING, buildView, playerHeaderLine } from './viewModel.js';
 
 const main = document.getElementById('shellMain');
 const banner = document.getElementById('s1Banner');
@@ -665,19 +665,29 @@ function renderPlayer(host, model) {
         return;
     }
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample'));
-    host.appendChild(el('h1', 's1-title', player.name));
-    const move = el('p', `s1-move s1-move-${player.move.dir}`);
-    move.appendChild(el('span', 's1-move-glyph', player.move.glyph));
-    const rankBits = [player.rank, player.move && player.move.text].filter(Boolean).join(' · ');
-    if (rankBits) move.appendChild(document.createTextNode(` ${rankBits}`));
+    const title = el('h1', 's1-title');
+    const mark = rankingFlag(player.country);
+    if (mark) {
+        const flagEl = el('span', 's1-rank-flag', mark);
+        flagEl.setAttribute('aria-hidden', 'true');
+        title.appendChild(flagEl);
+        title.appendChild(document.createTextNode(` ${player.name}`));
+    } else {
+        title.textContent = player.name;
+    }
+    host.appendChild(title);
+    const moveDir = player.move && player.move.dir ? player.move.dir : 'flat';
+    const move = el('p', `s1-move s1-move-${moveDir}`);
+    const headerLine = playerHeaderLine(player);
+    if (headerLine) move.textContent = headerLine;
     host.appendChild(move);
-    const meta = [player.age, player.country].filter(Boolean).join(' · ');
+    const meta = [player.age].filter(Boolean).join(' · ');
     if (meta) host.appendChild(el('p', 's1-note', meta));
     if (player.next) {
         host.appendChild(el('h2', 's1-sub', 'Next match'));
         host.appendChild(renderMatch(player.next, model.sample));
     } else {
-        host.appendChild(el('p', 's1-empty', model.updating ? SCHEDULE_UPDATING : 'No match is scheduled next.'));
+        host.appendChild(el('p', 's1-empty', 'No match is scheduled next.'));
     }
     if (!model.sample) return;
     renderForm(host, 'Sample form, last 10', player.form);
@@ -755,7 +765,9 @@ function renderRankings(host, model) {
     table.id = 's1RankingsList';
     const head = el('tr');
     ['Rank', 'Player', 'Points'].forEach((label) => {
-        head.appendChild(el('th', label === 'Points' ? 'num' : null, label));
+        const th = el('th', label === 'Points' ? 'num' : null, label);
+        th.setAttribute('scope', 'col');
+        head.appendChild(th);
     });
     const thead = el('thead');
     thead.appendChild(head);
@@ -1127,14 +1139,16 @@ async function paint() {
     const route = currentRoute();
     const account = accountFor(allowed, route);
     if (account.status === 'member' && (route.view === 'picks' || route.view === 'me')) kickPicks(account);
-    if (!allowed && route.view === 'rankings') {
+    if (!allowed && (route.view === 'rankings' || route.view === 'player')) {
         const snap = standingsSession.peek(route.tour);
         if (snap.status === 'idle') {
             standingsSession.load(route.tour).then(() => {
-                if (currentRoute().view === 'rankings') paint();
+                const view = currentRoute().view;
+                if (view === 'rankings' || view === 'player') paint();
             });
         }
-    } else if (!allowed && !liveFeed) {
+    }
+    if (!allowed && route.view !== 'rankings' && !liveFeed) {
         renderSkeleton();
     }
     const data = (!allowed && route.view === 'rankings')

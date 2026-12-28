@@ -523,6 +523,21 @@ h2.s1-group-title { margin-top: 12px; }
     inset: 0;
 }
 
+.s1-rankings-table,
+.rankings-table {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.s1-rank-player,
+.s1-rank-name,
+.s1-rank-link,
+.s1-rank-country {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
 .s1-rank-name {
     display: flex;
     align-items: center;
