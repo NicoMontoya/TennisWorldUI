@@ -381,8 +381,11 @@ describe('rankings shell boundaries', () => {
         expect(read('./shell/standings.js')).toMatch(/Skip rankings list/);
         expect(render).toMatch(/\['Rank', 'Player', 'Points'\]/);
         expect(render).toMatch(/scope', 'col'/);
-        expect(read('./shell/sprint1.css')).toMatch(/overflow-wrap:\s*anywhere/);
+        expect(render).toMatch(/rankings-table--standings/);
+        expect(read('./shell/sprint1.css')).toMatch(/\.rankings-table--standings\s*\{[^}]*table-layout:\s*fixed/);
+        expect(read('./shell/sprint1.css')).toMatch(/overflow-wrap:\s*break-word/);
         expect(read('./shell/sprint1.css')).toMatch(/min-width:\s*0/);
+        expect(read('./shell/sprint1.css')).not.toMatch(/\.rankings-table\s*\{[^}]*table-layout:\s*fixed/);
         expect(render).toMatch(/aria-hidden/);
         expect(render).toMatch(/s1-rank-country/);
         expect(render).not.toMatch(/Age|Move|No move/);

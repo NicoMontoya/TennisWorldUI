@@ -523,19 +523,30 @@ h2.s1-group-title { margin-top: 12px; }
     inset: 0;
 }
 
-.s1-rankings-table,
-.rankings-table {
+.rankings-table--standings {
     table-layout: fixed;
     width: 100%;
 }
 
-.s1-rank-player,
-.s1-rank-name,
-.s1-rank-link,
-.s1-rank-country {
+.rankings-table--standings th:first-child,
+.rankings-table--standings td.rank-num {
+    width: 3.25rem;
+}
+
+.rankings-table--standings th.num,
+.rankings-table--standings td.num {
+    width: 5rem;
+    white-space: nowrap;
+    text-align: right;
+}
+
+.rankings-table--standings .s1-rank-player,
+.rankings-table--standings .s1-rank-name,
+.rankings-table--standings .s1-rank-link,
+.rankings-table--standings .s1-rank-country {
     min-width: 0;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
 
 .s1-rank-name {

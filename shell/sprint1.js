@@ -761,7 +761,7 @@ function renderRankings(host, model) {
         rankingsTour = model.tour;
         rankingsVisible = STANDINGS_PAGE;
     }
-    const table = el('table', 'rankings-table');
+    const table = el('table', 'rankings-table rankings-table--standings');
     table.id = 's1RankingsList';
     const head = el('tr');
     ['Rank', 'Player', 'Points'].forEach((label) => {
