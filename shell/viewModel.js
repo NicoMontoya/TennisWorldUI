@@ -32,6 +32,7 @@ import {
 } from './derive.js';
 import { matchupPath } from './matchup.js';
 import { hrefFor } from './router.js';
+import { RANKINGS_ERROR, displayCountry, presentStandings } from './standings.js';
 import '../scoreAge.js';
 
 function scoreAge() {
@@ -643,26 +644,109 @@ function todayModel(data, route, now, timeZone, viewer, players) {
     };
 }
 
+function displayField(value) {
+    if (value == null) return '';
+    const text = String(value).trim();
+    if (!text || /^(null|undefined|nan)$/i.test(text)) return '';
+    return text;
+}
+
 function rankingsModel(data, route, players) {
     const rows = [...players.values()]
         .filter((player) => player.tour === route.tour)
-        .sort((a, b) => a.rank - b.rank)
+        .filter((player) => displayField(player.name) && !/^unknown player$/i.test(displayField(player.name)))
+        .sort((a, b) => {
+            const aRank = a.rank == null ? Number.POSITIVE_INFINITY : a.rank;
+            const bRank = b.rank == null ? Number.POSITIVE_INFINITY : b.rank;
+            return aRank - bRank;
+        })
         .map((player) => ({
             id: player.id,
-            rank: String(player.rank),
-            name: player.name,
-            country: player.country,
-            age: String(player.age),
-            move: rankMoveLabel(player.rankMove),
+            rank: displayField(player.rank),
+            name: displayField(player.name),
+            country: displayField(player.country),
+            countryLabel: displayField(player.country),
+            points: '',
             href: playerSide(player, '', route).href,
         }));
+    const failed = data.neverHadData || rows.length === 0;
     return {
         tour: route.tour,
-        rows,
-        empty: data.neverHadData
-            ? (data.mode === 'sample' ? 'No rankings have been stored yet.' : SCHEDULE_UPDATING)
-            : rows.length ? '' : (data.mode === 'sample' ? 'No rankings for this tour.' : SCHEDULE_UPDATING),
+        status: failed ? 'error' : 'ready',
+        rows: failed ? [] : rows,
+        empty: '',
+        error: failed ? RANKINGS_ERROR : '',
+        loading: '',
+        rankingDate: '',
     };
+}
+
+function liveRankingsModel(standings, route) {
+    return presentStandings(standings, route, (playerId) => (
+        playerSide({ id: playerId, tour: route.tour }, '', route).href
+    ));
+}
+
+function standingPlayer(row, tour) {
+    if (!row || !row.id) return null;
+    return {
+        id: row.id,
+        tour,
+        name: row.name,
+        country: row.country || '',
+        rank: row.rankValue != null ? row.rankValue : null,
+        rankMove: row.movement,
+        points: row.points || '',
+        age: null,
+        recentResults: [],
+        surfaces: null,
+        career: [],
+    };
+}
+
+function overlayStanding(player, standings, tour) {
+    if (!standings || standings.status !== 'ready' || standings.tour !== tour || !standings.byId) {
+        return player;
+    }
+    const row = player && standings.byId[player.id];
+    if (!player) return standingPlayer(row, tour);
+    if (!row) return player;
+    return {
+        ...player,
+        name: row.name || player.name,
+        rank: row.rankValue != null ? row.rankValue : player.rank,
+        country: row.country || player.country,
+        rankMove: row.movement != null ? row.movement : player.rankMove,
+        points: row.points || player.points || '',
+    };
+}
+
+function playersForView(players, standings, tour, entityId) {
+    const next = new Map([...players.entries()].map(([key, player]) => (
+        [key, overlayStanding(player, standings, tour)]
+    )));
+    if (!entityId || !standings || standings.status !== 'ready' || standings.tour !== tour || !standings.byId) {
+        return next;
+    }
+    const key = `${tour}:${entityId}`;
+    if (!next.get(key) && standings.byId[entityId]) {
+        next.set(key, standingPlayer(standings.byId[entityId], tour));
+    }
+    return next;
+}
+
+export function playerHeaderLine(player) {
+    if (!player) return '';
+    const bits = [];
+    if (player.move && player.move.dir && player.move.dir !== 'flat' && player.move.glyph) {
+        bits.push(player.move.glyph);
+    }
+    if (player.country) bits.push(player.country);
+    if (player.tour) bits.push(player.tour);
+    if (player.rank) bits.push(player.rank);
+    if (player.points) bits.push(player.points);
+    if (player.move && player.move.text) bits.push(player.move.text);
+    return bits.filter(Boolean).join(' · ');
 }
 
 function tournamentOnTour(data, tournamentId, tour) {
@@ -711,7 +795,9 @@ function playerModel(data, route, players, now, timeZone) {
         rank: player.rank != null ? `#${player.rank}` : '',
         move: rankMoveLabel(player.rankMove),
         age: player.age != null ? `Age ${player.age}` : '',
-        country: player.country,
+        country: displayCountry(player.country) || player.country || '',
+        tour: player.tour === 'WTA' ? 'WTA' : (player.tour === 'ATP' ? 'ATP' : ''),
+        points: player.points ? `${player.points} pts` : '',
         form: formStrip(player),
         surfaces: ['hard', 'clay', 'grass'].map((surface) => surfaceRecord(player, surface)).filter(Boolean),
         career: Array.isArray(player.career) ? player.career.map((point) => ({ age: point.age, wins: point.wins })) : [],
@@ -759,7 +845,7 @@ function tournamentModel(data, route, players, now, timeZone) {
     };
 }
 
-export function buildView({ data, route, now, timeZone, viewer }) {
+export function buildView({ data, route, now, timeZone, viewer, standings }) {
     const sample = data.mode === 'sample';
     const players = playersById(data.players);
     const clock = sample && Number.isFinite(now) ? now : (Number.isFinite(data.now) ? data.now : now);
@@ -798,7 +884,11 @@ export function buildView({ data, route, now, timeZone, viewer }) {
         view.today = todayModel(data, baseRoute, clock, timeZone, viewer, players);
     }
     if (route.view === 'schedule') view.schedule = scheduleModel(data, baseRoute, clock, timeZone, players);
-    if (route.view === 'rankings') view.rankings = rankingsModel(data, baseRoute, players);
+    if (route.view === 'rankings') {
+        view.rankings = sample
+            ? rankingsModel(data, baseRoute, players)
+            : liveRankingsModel(standings, baseRoute);
+    }
     if (route.view === 'picks') {
         const member = Boolean(viewer.member);
         view.picks = member
@@ -844,7 +934,8 @@ export function buildView({ data, route, now, timeZone, viewer }) {
     }
     if (route.view === 'tournament') view.tournament = tournamentModel(data, baseRoute, players, clock, timeZone);
     if (route.view === 'player') {
-        view.player = playerModel(data, baseRoute, players, clock, timeZone) || { missing: true };
+        const rankedPlayers = sample ? players : playersForView(players, standings, route.tour, route.entityId);
+        view.player = playerModel(data, baseRoute, rankedPlayers, clock, timeZone) || { missing: true };
     }
 
     if (route.matchId && !data.neverHadData) {

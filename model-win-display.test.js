@@ -526,7 +526,7 @@ describe('remaining /api/predict callers and page copy', () => {
         expect(analyticsHtml).toContain(`<meta property="og:description" content="${desc}">`);
         expect(analyticsHtml).toContain(`<meta name="twitter:description" content="${desc}">`);
         expect(analyticsHtml).not.toMatch(/match predictions/);
-        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v63'/);
+        expect(swSrc).toMatch(/CACHE_VERSION\s*=\s*'tw-v64'/);
     });
 
     it('does not put the H2H notice on draws or the bracket maker', () => {
