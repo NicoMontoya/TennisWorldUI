@@ -101,7 +101,7 @@ function entityFromPath(path) {
 }
 
 function viewFromPath(path) {
-    if (/\/matchup\/[^/]+$/.test(path)) return 'matchup';
+    if (/\/matchup\/(?:atp|wta)\/[^/]+$/i.test(path) || /\/matchup\/[^/]+$/.test(path)) return 'matchup';
     const entity = entityFromPath(path);
     if (entity) return entity.view;
     if (path.endsWith('/schedule')) return 'schedule';
@@ -122,7 +122,7 @@ export function parseLocation(pathname, search) {
     let view = viewFromPath(path) || 'today';
     let entityId = entity ? entity.entityId : null;
     let pair = view === 'matchup' ? (parseMatchupPath(path) || { invalid: true }) : null;
-    let tourFromPath = entity && entity.tour ? entity.tour : null;
+    let tourFromPath = (pair && pair.tour) || (entity && entity.tour) || null;
     let legacyEntity = Boolean(entity && entity.legacyEntity);
     let invalidEntity = Boolean(entity && entity.invalidEntity);
     let tourCase = Boolean(entity && entity.tourCase);
@@ -231,7 +231,7 @@ export function hrefFor(route, currentPath) {
             params.set('tour', route.tour);
         }
     } else if (route.view === 'matchup' && route.pair && !route.pair.invalid) {
-        path = matchupPath(route.pair.a, route.pair.b);
+        path = matchupPath(route.pair.a, route.pair.b, route.tour);
     } else if (route.view === 'matchup') {
         path = '/matchup/unknown';
     } else if (route.view === 'tournament' && route.entityId) {

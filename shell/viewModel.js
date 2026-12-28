@@ -146,7 +146,7 @@ function labelRound(match, tournament) {
 }
 
 function rivalryHref(side1, side2, route) {
-    const path = matchupPath(side1 && side1.id, side2 && side2.id);
+    const path = matchupPath(side1 && side1.id, side2 && side2.id, route && route.tour);
     if (!path) return '';
     return hrefFor({
         ...route,

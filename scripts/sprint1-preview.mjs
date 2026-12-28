@@ -34,6 +34,7 @@ export function classify(pathname) {
         || /^\/p\/(?:atp|wta)\/[^/]+$/i.test(pathOnly)
         || /^\/t\/[^/]+$/.test(pathOnly)
         || /^\/p\/[^/]+$/.test(pathOnly)
+        || /^\/matchup\/(?:atp|wta)\/[^/]+$/i.test(pathOnly)
         || /^\/matchup\/[^/]+$/.test(pathOnly)) return 'shell';
     return 'file';
 }

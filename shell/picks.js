@@ -388,7 +388,7 @@ export function presentPicks(state, options = {}) {
                 lockText,
                 locked: lockText === PICKS_COPY.locked,
                 error: source.errors && source.errors[match.matchKey] ? source.errors[match.matchKey] : '',
-                h2hHref: matchupPath(match.player1Key, match.player2Key),
+                h2hHref: matchupPath(match.player1Key, match.player2Key, match.tour || group.tour),
                 players: [
                     {
                         key: match.player1Key,

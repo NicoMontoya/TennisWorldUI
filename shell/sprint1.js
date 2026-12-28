@@ -1276,7 +1276,7 @@ function renderMatchupScreen(host, route) {
     paintMatchup(root, route, null);
     const load = gateOpen()
         ? import('./matchupFixtures.js').then((mod) => mod.fixtureResult(route))
-        : loadMatchup(route.pair.a, route.pair.b);
+        : loadMatchup(route.pair.a, route.pair.b, null, route.pair.tour || route.tour);
     load.then((result) => {
         if (token !== matchupToken) return;
         if (result && result.ok) matchupCache = { key, result };

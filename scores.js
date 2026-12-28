@@ -31,7 +31,7 @@ const CATEGORY_TABS = Object.freeze([
     { id: 'mixed-doubles',  label: 'Mixed Doubles',   eventType: 'Mixed Doubles' },
 ]);
 
-function matchupCardPath(a, b) {
+function matchupCardPath(a, b, tour) {
     const id = (value) => {
         const text = String(value == null ? '' : value).trim();
         return /^[A-Za-z0-9_-]{1,64}$/.test(text) ? text : '';
@@ -45,7 +45,9 @@ function matchupCardPath(a, b) {
         : (left < right ? -1 : left > right ? 1 : 0);
     const pair = order <= 0 ? [left, right] : [right, left];
     const encode = (value) => encodeURIComponent(value).replace(/-/g, '%2D');
-    return `/matchup/${encode(pair[0])}-${encode(pair[1])}`;
+    const tourPart = String(tour || '').trim().toLowerCase();
+    const prefix = tourPart === 'wta' || tourPart === 'atp' ? `/matchup/${tourPart}/` : '/matchup/';
+    return `${prefix}${encode(pair[0])}-${encode(pair[1])}`;
 }
 
 function parseEventType(value) {
@@ -940,6 +942,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (m.player1Key && m.player2Key && matchupCardPath(m.player1Key, m.player2Key)) {
             card.dataset.p1 = String(m.player1Key);
             card.dataset.p2 = String(m.player2Key);
+            card.dataset.tour = currentTour;
             card.tabIndex = 0;
             card.setAttribute('role', 'link');
         }
@@ -1438,7 +1441,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.target.closest('button, a, input, select, textarea')) return;
             const card = event.target.closest('.smc[data-p1][data-p2]');
             if (!card) return;
-            const href = matchupCardPath(card.dataset.p1, card.dataset.p2);
+            const href = matchupCardPath(card.dataset.p1, card.dataset.p2, card.dataset.tour);
             if (!href) return;
             event.preventDefault();
             event.stopPropagation();
@@ -1448,7 +1451,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             const card = event.target.closest('.smc[data-p1][data-p2]');
             if (!card || event.target !== card) return;
-            const href = matchupCardPath(card.dataset.p1, card.dataset.p2);
+            const href = matchupCardPath(card.dataset.p1, card.dataset.p2, card.dataset.tour);
             if (!href) return;
             event.preventDefault();
             window.location.assign(href);

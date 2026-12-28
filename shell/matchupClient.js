@@ -18,9 +18,9 @@ function unwrap(body) {
     return null;
 }
 
-export async function loadMatchup(a, b, deps) {
+export async function loadMatchup(a, b, deps, tour) {
     const pair = sortPair(a, b);
-    const url = matchupRequestUrl(a, b);
+    const url = matchupRequestUrl(a, b, tour);
     if (!pair || !url) return { ok: false, missing: true };
     const fetchImpl = deps && deps.fetch ? deps.fetch : globalThis.fetch;
     let response;
