@@ -14,7 +14,7 @@ import {
 import { buildMatchRow, chipModifier } from './matchRow.js';
 import { applyNav, planClick } from './navPlan.js';
 import { sampleFixturesAllowed } from './previewGate.js';
-import { hrefFor, parseLocation, safeId } from './router.js';
+import { hrefFor, parseLocation, resolveLegacyEntity, safeId } from './router.js';
 import { renderMe, renderPicks, syncMinePin } from './account.js';
 import {
     actionFromSave,
@@ -70,6 +70,7 @@ let liveAccount = null;
 let sessionStarted = false;
 let cooldownTimer = null;
 let livePicks = idleBoard();
+let picksSignedOutAfterSave = false;
 let samplePicksState = null;
 let lockTimer = null;
 let matchupToken = 0;
@@ -142,6 +143,15 @@ function currentRoute() {
     const route = parseLocation(location.pathname, location.search);
     route.pushed = Boolean(history.state && history.state.pushed);
     return route;
+}
+
+function replaceLegacyHref(href) {
+    const current = `${location.pathname}${location.search}`;
+    if (!href || href === current) return;
+    const state = history.state && history.state.tw
+        ? history.state
+        : { tw: true, scrollY: 0, sheet: false, pushed: false, navDepth: 0 };
+    history.replaceState(state, '', href);
 }
 
 function cooldownLeft() {
@@ -229,6 +239,7 @@ function applyUser(user) {
         follows: member ? followsFromUser(user) : [],
         pending: false,
     };
+    if (member) picksSignedOutAfterSave = false;
 }
 
 function accountActions() {
@@ -318,6 +329,7 @@ async function runSignOut() {
     accountUi.tab = 'invite';
     liveAccount = blankAccount('signed-out');
     livePicks = idleBoard();
+    picksSignedOutAfterSave = false;
     samplePicksState = null;
     paint();
 }
@@ -447,7 +459,9 @@ function renderToday(host, model) {
     if (today.scoresNote) host.appendChild(el('p', 's1-note s1-scores-note', today.scoresNote));
     const tourGroups = today.groups || [];
     const lowerGroups = today.lowerGroups || [];
-    if (!tourGroups.length && !lowerGroups.length) {
+    const earlierGroups = today.earlierGroups || [];
+    const earlierLowerGroups = today.earlierLowerGroups || [];
+    if (!tourGroups.length && !lowerGroups.length && !earlierGroups.length && !earlierLowerGroups.length) {
         host.appendChild(el('p', 's1-empty', today.emptyLiveText));
         if (today.nextScheduled) {
             host.appendChild(el('p', 's1-note', 'Next scheduled match'));
@@ -455,6 +469,11 @@ function renderToday(host, model) {
         }
     } else {
         renderGroupList(host, tourGroups);
+        if (earlierGroups.length || earlierLowerGroups.length) {
+            host.appendChild(el('h2', 's1-sub', today.earlierHeading || 'Earlier today'));
+            renderGroupList(host, earlierGroups);
+            renderGroupList(host, earlierLowerGroups);
+        }
         if (lowerGroups.length) {
             host.appendChild(el('h2', 's1-sub', 'Challengers & ITF'));
             renderGroupList(host, lowerGroups);
@@ -475,8 +494,8 @@ function renderToday(host, model) {
 function renderSchedule(host, model) {
     const schedule = model.schedule;
     host.appendChild(el('h1', 's1-title', 'Schedule'));
-    if (!model.sample && model.asOf && !model.updating) {
-        host.appendChild(el('p', 's1-note s1-time-muted', model.asOf));
+    if (!model.sample && schedule.scoresNote && !model.updating) {
+        host.appendChild(el('p', 's1-note s1-time-muted', schedule.scoresNote));
     }
     const segments = el('div', 's1-segment');
     segments.setAttribute('role', 'tablist');
@@ -554,9 +573,20 @@ function renderCard(card, sample) {
 function renderTournament(host, model) {
     const tournament = model.tournament;
     host.appendChild(button('s1-back s1-hit', 'Back', 'back'));
+    if (model.choice) {
+        renderChoice(host, model.choice);
+        return;
+    }
     if (!tournament || tournament.missing) {
         host.appendChild(el('h1', 's1-title', 'Tournament'));
-        host.appendChild(el('p', 's1-empty', model.updating ? SCHEDULE_UPDATING : 'No tournament for that link.'));
+        host.appendChild(el('p', 's1-empty', 'Nothing to show for this tournament yet.'));
+        host.appendChild(link('s1-hit', 'See schedule', hrefFor({
+            ...currentRoute(),
+            view: 'schedule',
+            entityId: null,
+            matchId: null,
+            legacyEntity: false,
+        }, location.pathname), 'view'));
         return;
     }
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample'));
@@ -592,6 +622,16 @@ function renderTournament(host, model) {
     host.appendChild(drawHost);
 }
 
+function renderChoice(host, choice) {
+    host.appendChild(el('h1', 's1-title', choice.heading));
+    (choice.choices || []).forEach((row) => {
+        const item = el('div', 's1-choice');
+        item.appendChild(link('s1-hit', row.name, row.href, 'view'));
+        item.appendChild(el('p', 's1-note', row.tour));
+        host.appendChild(item);
+    });
+}
+
 function renderForm(host, label, form) {
     const wrap = el('div', 's1-form');
     wrap.appendChild(el('span', 's1-note', label));
@@ -608,9 +648,20 @@ function renderForm(host, label, form) {
 function renderPlayer(host, model) {
     const player = model.player;
     host.appendChild(button('s1-back s1-hit', 'Back', 'back'));
+    if (model.choice) {
+        renderChoice(host, model.choice);
+        return;
+    }
     if (!player || player.missing) {
         host.appendChild(el('h1', 's1-title', 'Player'));
-        host.appendChild(el('p', 's1-empty', model.updating ? SCHEDULE_UPDATING : 'No player for that link.'));
+        host.appendChild(el('p', 's1-empty', 'Nothing to show for this player yet.'));
+        host.appendChild(link('s1-hit', 'See rankings', hrefFor({
+            ...currentRoute(),
+            view: 'rankings',
+            entityId: null,
+            matchId: null,
+            legacyEntity: false,
+        }, location.pathname), 'view'));
         return;
     }
     if (model.sample) host.appendChild(el('p', 's1-kicker', 'Sample'));
@@ -768,6 +819,7 @@ function renderPicksScreen(host, account, route) {
     renderPicks(host, {
         status: account.status,
         sampleNote: account.sampleNote,
+        signedOutAfterSave: picksSignedOutAfterSave,
         ...presented,
     });
 }
@@ -782,7 +834,7 @@ function kickPicks(account) {
     if (livePicks.phase === 'loading' || livePicks.phase === 'ready' || livePicks.phase === 'error') return;
     livePicks = { ...livePicks, phase: 'loading' };
     loadMemberPicks().then((result) => {
-        if (!liveAccount || liveAccount.status !== 'member') return;
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
         if (result.auth === 'signed-out') {
             liveAccount = blankAccount('signed-out');
             livePicks = idleBoard();
@@ -796,6 +848,7 @@ function kickPicks(account) {
         }
         paint();
     }).catch(() => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
         livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR };
         paint();
     });
@@ -811,11 +864,13 @@ function submitPick(matchKey, playerKey) {
     paint();
     if (!next.request || account.sampleSession || !shouldFetchPicks(account)) return;
     const pending = next.request;
-    savePick(pending.matchKey, pending.playerKey).then((result) => {
+    savePick(pending.matchKey, pending.playerKey, pending.tour).then((result) => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
         const reduced = reducePicks(livePicks, actionFromSave(pending, result));
         if (reduced.state.auth === 'signed-out') {
             liveAccount = blankAccount('signed-out');
             livePicks = idleBoard();
+            picksSignedOutAfterSave = true;
         } else if (reduced.state.auth === 'guest') {
             liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
             livePicks = idleBoard();
@@ -824,6 +879,7 @@ function submitPick(matchKey, playerKey) {
         }
         paint();
     }).catch(() => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
         livePicks = reducePicks(livePicks, actionFromSave(pending, { network: true, status: 0 })).state;
         paint();
     });
@@ -856,15 +912,6 @@ function armLockLabels(view) {
         if (currentRoute().view !== 'picks') return;
         paint();
     }, 30000);
-}
-
-function renderGates(host, model) {
-    const details = el('details', 's1-gates');
-    details.appendChild(el('summary', null, 'Preview limits'));
-    const list = el('ul');
-    model.gates.forEach((gate) => list.appendChild(el('li', null, gate)));
-    details.appendChild(list);
-    host.appendChild(details);
 }
 
 function mountH2H(host, payload) {
@@ -950,6 +997,7 @@ function renderSheet(model) {
     if (line) {
         sheetBody.appendChild(el('p', data.slotKind === 'scheduled' ? 's1-match-primary s1-time-muted' : 's1-match-primary', line));
     }
+    if (data.asOfLine) sheetBody.appendChild(el('p', 's1-note s1-match-asof', data.asOfLine));
     if (data.slot) sheetBody.appendChild(el('p', `s1-slot s1-chip s1-chip-${chipModifier(data.slotKind)}`, data.slot));
     if (data.round) sheetBody.appendChild(el('p', 's1-note', data.round));
     [data.p1, data.p2].forEach((player, index) => {
@@ -1029,11 +1077,27 @@ async function shellData(allowed, route) {
     const force = liveForce;
     liveForce = false;
     if (!liveFeed || force) {
+        const previous = liveFeed;
         try {
-            liveFeed = await loadLiveFeed({ now: Date.now() });
+            const next = await loadLiveFeed({ now: Date.now() });
+            if (next && next.ok && next.shell && !next.shell.neverHadData) {
+                liveFeed = next;
+            } else if (previous && previous.shell) {
+                previous.shell.now = Date.now();
+                liveFeed = previous;
+            } else {
+                liveFeed = next;
+            }
         } catch (err) {
-            liveFeed = null;
+            if (previous && previous.shell) {
+                previous.shell.now = Date.now();
+                liveFeed = previous;
+            } else {
+                liveFeed = null;
+            }
         }
+    } else if (liveFeed.shell) {
+        liveFeed.shell.now = Date.now();
     }
     if (liveFeed && liveFeed.shell) return liveFeed.shell;
     return loadShellData({ allowed: false, state: 'ready', dataset: null, now: Date.now() });
@@ -1051,6 +1115,7 @@ function armLiveRefresh(allowed) {
         const route = currentRoute();
         if (route.view === 'me' || route.view === 'picks' || route.view === 'matchup' || route.view === 'rankings') return;
         liveForce = true;
+        if (liveFeed && liveFeed.shell) liveFeed.shell.now = Date.now();
         paint();
     }, LIVE_REFRESH_MS);
 }
@@ -1079,14 +1144,29 @@ async function paint() {
     const standings = (!allowed && (route.view === 'rankings' || route.view === 'player'))
         ? standingsSession.peek(route.tour)
         : null;
+    let activeRoute = route;
+    let choice = null;
+    if (route.tourCase && !route.invalidEntity && route.entityId) {
+        replaceLegacyHref(hrefFor(route, location.pathname));
+    }
+    if (route.legacyEntity) {
+        const resolved = resolveLegacyEntity(route, data);
+        if (resolved.status === 'replace') {
+            replaceLegacyHref(resolved.href);
+            activeRoute = resolved.route;
+        } else if (resolved.status === 'choice') {
+            choice = resolved;
+        }
+    }
     const model = buildView({
         data,
-        route,
+        route: activeRoute,
         now: data.now,
         timeZone: zone(),
         viewer: viewerFromSession(account),
         standings,
     });
+    model.choice = choice;
     renderBanner(model);
     renderStale(model);
     if (careerChart) {
@@ -1105,7 +1185,6 @@ async function paint() {
     else if (model.view === 'picks') renderPicksScreen(screen, account, route);
     else if (model.view === 'me') renderMeScreen(screen, account, route);
     else if (model.view === 'matchup') renderMatchupScreen(screen, route);
-    renderGates(screen, model);
     main.appendChild(screen);
     if (model.view === 'tournament' && model.tournament && !model.tournament.missing && model.tournament.tab === 'draw') {
         mountDraw(model);
@@ -1206,7 +1285,15 @@ function onClick(event) {
         const route = currentRoute();
         go({
             kind: 'view',
-            route: { ...route, view: 'player', entityId: safeId(playerNode.dataset.playerKey), matchId: null },
+            route: {
+                ...route,
+                view: 'player',
+                entityId: safeId(playerNode.dataset.playerKey),
+                tour: playerNode.dataset.tour === 'WTA' || playerNode.dataset.tour === 'ATP'
+                    ? playerNode.dataset.tour
+                    : route.tour,
+                matchId: null,
+            },
         });
         return;
     }

@@ -193,8 +193,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function buildAccordion(year) {
         const container = document.getElementById('calMonths');
         const strip     = document.getElementById('calMonthStrip');
-        container.innerHTML = '';
-        strip.innerHTML     = '';
+        container.replaceChildren();
+        strip.replaceChildren();
 
         const today        = new Date();
         const currentMonth = today.getMonth() + 1;
@@ -272,7 +272,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!body) return;
 
         // Show loading state
-        body.innerHTML = '<div class="cal-month-loading">Loading…</div>';
+        body.replaceChildren();
+        const loading = document.createElement('div');
+        loading.className = 'cal-month-loading';
+        loading.textContent = 'Loading…';
+        body.appendChild(loading);
         monthCache[cacheKey] = 'loading';
 
         // Build date range: full month + 3-day buffer on each side
@@ -301,13 +305,18 @@ document.addEventListener('DOMContentLoaded', () => {
             monthCache[cacheKey] = tournaments;
 
             if (!tournaments.length) {
-                body.innerHTML = '<div class="cal-month-empty">No events this month.</div>';
+                body.replaceChildren();
+                const empty = document.createElement('div');
+                empty.className = 'cal-month-empty';
+                empty.textContent = 'No events this month.';
+                body.appendChild(empty);
                 if (countEl) countEl.textContent = '';
                 return;
             }
 
             if (countEl) countEl.textContent = `${tournaments.length} event${tournaments.length !== 1 ? 's' : ''}`;
-            body.innerHTML = tournaments.map(t => renderTournamentCard(t)).join('');
+            body.replaceChildren();
+            tournaments.forEach(t => body.appendChild(renderTournamentCard(t)));
 
             if (typeof TW !== 'undefined' && TW.bindStarButtons) TW.bindStarButtons(body);
 
@@ -319,7 +328,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (err) {
             monthCache[cacheKey] = 'error';
-            body.innerHTML = '<div class="cal-month-empty">No data available for this period.</div>';
+            body.replaceChildren();
+            const failed = document.createElement('div');
+            failed.className = 'cal-month-empty';
+            failed.textContent = 'No data available for this period.';
+            body.appendChild(failed);
             if (countEl) countEl.textContent = '';
             console.warn(`Month load failed (${year}-${month}):`, err.message);
         }
@@ -430,10 +443,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Chip, slot count, layout toggle, and the red-state banner.
     // Strings go in with textContent — never innerHTML.
+    function picksModeShowsBracket() {
+        return Boolean(bracketMakerCtl && typeof bracketMakerCtl.getMode === 'function'
+            && bracketMakerCtl.getMode() === 'picks');
+    }
+
     function syncDrawOrderChrome() {
         const tools = document.getElementById('drawOrderTools');
         const banner = document.getElementById('drawOrderBanner');
         if (!tools || !banner) return;
+        const layoutOnScreen = picksModeShowsBracket() ? 'bracket' : currentDrawLayout;
 
         const state = resolveDrawOrder(currentDrawPayload, currentDrawRounds);
         tools.textContent = '';
@@ -463,19 +482,19 @@ document.addEventListener('DOMContentLoaded', () => {
             const bracketBtn = document.createElement('button');
             bracketBtn.type = 'button';
             bracketBtn.className = 'view-toggle-btn';
-            if (currentDrawLayout === 'bracket') bracketBtn.classList.add('active');
+            if (layoutOnScreen === 'bracket') bracketBtn.classList.add('active');
             if (state.bracketSecondary) bracketBtn.classList.add('is-secondary');
             bracketBtn.textContent = 'Bracket';
-            bracketBtn.setAttribute('aria-pressed', currentDrawLayout === 'bracket' ? 'true' : 'false');
+            bracketBtn.setAttribute('aria-pressed', layoutOnScreen === 'bracket' ? 'true' : 'false');
             if (state.bracketSecondary) bracketBtn.title = 'Bracket order may be wrong';
             bracketBtn.addEventListener('click', function () { setDrawLayout('bracket'); });
 
             const listBtn = document.createElement('button');
             listBtn.type = 'button';
             listBtn.className = 'view-toggle-btn';
-            if (currentDrawLayout === 'list') listBtn.classList.add('active');
+            if (layoutOnScreen === 'list') listBtn.classList.add('active');
             listBtn.textContent = 'List';
-            listBtn.setAttribute('aria-pressed', currentDrawLayout === 'list' ? 'true' : 'false');
+            listBtn.setAttribute('aria-pressed', layoutOnScreen === 'list' ? 'true' : 'false');
             listBtn.addEventListener('click', function () { setDrawLayout('list'); });
 
             toggle.appendChild(bracketBtn);
@@ -512,10 +531,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const cell = document.createElement('div');
             cell.className = cellClass;
             const n = Number(seed);
-            if (Number.isFinite(n) && n > 0) {
+            const seedText = seed == null || seed === '' ? '' : (Number.isFinite(n) && n > 0 ? String(Math.trunc(n)) : String(seed));
+            if (seedText) {
                 const pill = document.createElement('span');
                 pill.className = 'draw-seed-pill';
-                pill.textContent = String(Math.trunc(n));
+                pill.textContent = seedText;
                 cell.appendChild(pill);
             }
             const span = document.createElement('span');
@@ -533,19 +553,40 @@ document.addEventListener('DOMContentLoaded', () => {
             return cell;
         }
 
+        const shown = drawMatchDisplay(m);
+        const liveNow = shown ? shown.live : isLive;
         const row = document.createElement('div');
-        row.className = 'draw-row-flat ' + (isLive ? 'draw-row-live' : isDone ? 'draw-row-done' : isDelayed ? 'draw-row-delayed' : 'draw-row-upcoming');
+        row.className = 'draw-row-flat ' + (liveNow ? 'draw-row-live' : isDone ? 'draw-row-done' : isDelayed ? 'draw-row-delayed' : 'draw-row-upcoming');
         row.appendChild(addPlayer('draw-cell-p1', m.player1Name, m.player1Key, m.player1Seed, p1Won, isDone && !p1Won));
 
         const mid = document.createElement('div');
         mid.className = 'draw-cell-mid';
         const score = document.createElement('span');
-        if (isLive) {
+        if (shown && shown.kind !== 'other') {
+            score.className = liveNow ? 'draw-badge draw-badge-live' : 'draw-badge draw-badge-last';
+            const labelBit = document.createElement('span');
+            labelBit.className = 'draw-badge-label';
+            labelBit.textContent = shown.label;
+            score.appendChild(labelBit);
+            if (shown.score) {
+                score.appendChild(document.createTextNode(' · '));
+                const scoreBit = document.createElement('span');
+                scoreBit.className = 'draw-badge-score';
+                scoreBit.textContent = shown.score;
+                score.appendChild(scoreBit);
+            }
+            if (shown.asOf) {
+                score.appendChild(document.createTextNode(' · '));
+                const asOfBit = document.createElement('span');
+                asOfBit.className = 'draw-asof';
+                asOfBit.textContent = shown.asOf;
+                score.appendChild(asOfBit);
+            }
+        } else if (isLive) {
             score.className = 'draw-badge draw-badge-live';
             const setStr = m.setScores && m.setScores.length && typeof formatSetScores === 'function' ? formatSetScores(m.setScores) : '';
-            const pts = m.currentGame && typeof formatGameScore === 'function' ? formatGameScore(m.currentGame) : '';
-            score.textContent = (setStr ? setStr + ' ' : '') + (pts || 'Live');
-        } else if (isDone && m.setScores && m.setScores.length) {
+            score.textContent = setStr || 'Live';
+        } else if (m.setScores && m.setScores.length) {
             score.className = 'draw-score-str';
             score.textContent = typeof formatSetScores === 'function' ? formatSetScores(m.setScores) : '';
         } else if (isDone) {
@@ -622,6 +663,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderBracketView(drawOverride, mode) {
         const wrapEl = document.getElementById('roundMatchesWrap');
         if (!wrapEl || !currentDrawRounds.length) return;
+        syncDrawOrderChrome();
 
         if (currentDrawIsRR) {
             renderRoundList(0);
@@ -633,7 +675,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        wrapEl.innerHTML = '';
+        wrapEl.replaceChildren();
 
         const drawToRender = drawOverride || currentDrawRounds;
 
@@ -654,8 +696,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 // Win-probability strips on upcoming tree matches (official mode
-                // only — pick-mode stays clean; the model already drives auto-fill).
-                // Additive + try/catch-isolated like all prob UI.
+                // only — pick-mode stays clean). Hidden while the shared model
+                // display switch is off, so no strip, tooltip, or aria-label.
                 if (mode !== 'picks') decorateTreeProbStrips(el, drawToRender);
             } catch (e) {
                 console.error('[DrawBracket error]', e);
@@ -673,7 +715,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let bracketMakerCtl = null;
     function mountBracketMaker() {
         const host = document.getElementById('bracketControls');
-        if (host) host.innerHTML = '';
+        if (host) host.replaceChildren();
         bracketMakerCtl = null;
         if (!host || currentDrawIsRR || typeof TW === 'undefined' || !TW.BracketMaker) {
             return;
@@ -705,7 +747,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ? currentDrawRounds
             : [round];
 
-        let html = '';
+        wrapEl.replaceChildren();
         const orderedMatches = []; // flat, in the same order rows are emitted
         for (const r of roundsToShow) {
             const matches = r.matches || [];
@@ -724,25 +766,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const all = [...live, ...delayed, ...finished, ...upcoming];
             orderedMatches.push(...all);
-            const summary = `<div class="draw-round-summary">
-                ${finished.length} completed
-                ${live.length ? `· <span class="draw-live-inline">${live.length} live</span>` : ''}
-                ${delayed.length ? `· ${delayed.length} delayed` : ''}
-                · ${upcoming.length} upcoming
-                · ${all.length} total
-            </div>`;
-
-            html += summary + '<div class="draw-list">' + all.map(m => renderDrawRow(m)).join('') + '</div>';
+            const summary = document.createElement('div');
+            summary.className = 'draw-round-summary';
+            const summaryBits = [finished.length + ' completed'];
+            if (live.length) summaryBits.push(live.length + ' live');
+            if (delayed.length) summaryBits.push(delayed.length + ' delayed');
+            summaryBits.push(upcoming.length + ' upcoming');
+            summaryBits.push(all.length + ' total');
+            summary.textContent = summaryBits.join(' · ');
+            const list = document.createElement('div');
+            list.className = 'draw-list';
+            all.forEach(m => list.appendChild(buildFlatRow(m)));
+            wrapEl.appendChild(summary);
+            wrapEl.appendChild(list);
         }
 
-        if (!html) html = '<p class="draw-empty">No matches in this round yet.</p>';
-        wrapEl.innerHTML = html;
+        if (!wrapEl.childNodes.length) {
+            const emptyRound = document.createElement('p');
+            emptyRound.className = 'draw-empty';
+            emptyRound.textContent = 'No matches in this round yet.';
+            wrapEl.appendChild(emptyRound);
+        }
 
         // ── Win-probability bars (ADDITIVE, post-primary-render) ──────────────
-        // The string template above is rendered untouched. We now walk the
-        // already-rendered rows in emit order and append an isolated prob-bar
-        // container to each known-player, not-finished match. Failures (incl.
-        // /api/predict unreachable) render nothing — draws look identical.
+        // Hidden while the shared model display switch is off: no host, no
+        // replacement text, and no /api/predict request.
         mountDrawProbBars(wrapEl, orderedMatches);
     }
 
@@ -752,12 +800,20 @@ document.addEventListener('DOMContentLoaded', () => {
     // percentages + drivers + disclaimer in the tooltip and aria-label.
     // Additive only — skips cards that already have a strip, renders nothing on
     // fetch failure, and never touches finished/TBD matches (isEligible guards).
+    function modelWinDisplayOn() {
+        return typeof TW !== 'undefined'
+            && TW.ModelWinDisplay
+            && typeof TW.ModelWinDisplay.isEnabled === 'function'
+            && TW.ModelWinDisplay.isEnabled() === true;
+    }
+
     function decorateTreeProbStrips(rootEl, rounds) {
+        if (!modelWinDisplayOn()) return;
         if (typeof TW === 'undefined' || !TW.ProbBar || !TW.ProbBar.fetchPrediction) return;
         const rows = [];
         (rounds || []).forEach(r => (r.matches || []).forEach(m => {
             if (!TW.ProbBar.isEligible(m)) return;
-            const card = rootEl.querySelector(`.db-card[data-match-key="${m.matchKey}"]`);
+            const card = rootEl.querySelector(`.db-card[data-match-key="${escapeHtml(m.matchKey)}"]`);
             if (!card || card.querySelector('.db-prob-strip')) return;
             rows.push({ card, match: { ...m, tour: currentDrawTour } });
         }));
@@ -778,12 +834,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     strip.className = 'db-prob-strip';
                     strip.setAttribute('role', 'img');
                     strip.setAttribute('aria-label',
-                        `Win probability — ${match.player1Name} ${pctA} percent, ${match.player2Name} ${pctB} percent. For entertainment purposes.`);
+                        'Win probability — ' + match.player1Name + ' ' + pctA + ' percent, ' + match.player2Name + ' ' + pctB + ' percent. For entertainment purposes.');
                     const drivers = Array.isArray(pred.drivers) && pred.drivers.length
                         ? ' — ' + pred.drivers[0] : '';
-                    strip.title = `${match.player1Name} ${pctA}% · ${match.player2Name} ${pctB}%${drivers} — For entertainment purposes`;
-                    strip.innerHTML = `<span class="db-prob-strip-a" style="width:${pctA}%"></span>` +
-                                      `<span class="db-prob-strip-b" style="width:${pctB}%"></span>`;
+                    strip.title = match.player1Name + ' ' + pctA + '% · ' + match.player2Name + ' ' + pctB + '%' + drivers + ' — For entertainment purposes';
+                    const stripA = document.createElement('span');
+                    stripA.className = 'db-prob-strip-a';
+                    stripA.style.width = pctA + '%';
+                    const stripB = document.createElement('span');
+                    stripB.className = 'db-prob-strip-b';
+                    stripB.style.width = pctB + '%';
+                    strip.appendChild(stripA);
+                    strip.appendChild(stripB);
                     card.appendChild(strip);
                 } catch (_) { /* graceful absence */ }
             }
@@ -793,6 +855,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Appends prob bars to rendered draw rows without interleaving templates.
     function mountDrawProbBars(wrapEl, orderedMatches) {
+        if (!modelWinDisplayOn()) return;
         if (typeof TW === 'undefined' || !TW.ProbBar) return;
         const rowEls = wrapEl.querySelectorAll('.draw-row-flat');
         if (!rowEls.length) return;
@@ -825,12 +888,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Score / status centre cell
         let center;
-        if (isLive) {
+        const shown = drawMatchDisplay(m);
+        const liveNow = shown ? shown.live : isLive;
+        if (shown && shown.kind !== 'other') {
+            const cls = shown.live ? 'draw-badge draw-badge-live' : 'draw-badge draw-badge-last';
+            const bits = [shown.label];
+            if (shown.score) bits.push(shown.score);
+            if (shown.asOf) bits.push(shown.asOf);
+            center = `<span class="${cls}">${escapeHtml(bits.join(' · '))}</span>`;
+        } else if (isLive) {
             const setStr = m.setScores?.length ? formatSetScores(m.setScores) + ' ' : '';
-            const pts    = m.currentGame ? formatGameScore(m.currentGame) : '';
-            center = `<span class="draw-badge draw-badge-live">● ${setStr}${pts || 'Live'}</span>`;
-        } else if (isDone && m.setScores?.length) {
-            center = `<span class="draw-score-str">${m.setScores.join(' ')}</span>`;
+            center = `<span class="draw-badge draw-badge-live">● ${escapeHtml(setStr || 'Live')}</span>`;
+        } else if (m.setScores?.length) {
+            center = `<span class="draw-score-str">${escapeHtml(m.setScores.join(' '))}</span>`;
         } else if (isDone) {
             center = `<span class="draw-score-str">—</span>`;
         } else if (isDelayed) {
@@ -840,21 +910,22 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function seedBadge(seed) {
-            return seed ? `<span class="draw-seed-pill">${seed}</span>` : '';
+            return seed ? `<span class="draw-seed-pill">${escapeHtml(seed)}</span>` : '';
         }
 
         function playerSpan(name, key, won, lost) {
             const cls = 'draw-pname' + (won ? ' draw-won' : lost ? ' draw-lost' : '');
+            const safeName = escapeHtml(name || '');
             const attrs = key
-                ? ` data-open-player data-player-key="${key}" data-name="${(name||'').replace(/"/g,'&quot;')}" data-tour="${currentDrawTour}" data-country=""`
+                ? ` data-open-player data-player-key="${escapeHtml(key)}" data-name="${safeName}" data-tour="${escapeHtml(currentDrawTour)}" data-country=""`
                 : '';
-            return `<span class="${cls}"${attrs}>${name || 'TBD'}</span>`;
+            return `<span class="${cls}"${attrs}>${name ? safeName : 'TBD'}</span>`;
         }
 
         const p1Lost = isDone && !p1Won;
         const p2Lost = isDone && !p2Won;
 
-        return `<div class="draw-row-flat${isLive ? ' draw-row-live' : isDone ? ' draw-row-done' : isDelayed ? ' draw-row-delayed' : ' draw-row-upcoming'}">
+        return `<div class="draw-row-flat${liveNow ? ' draw-row-live' : isDone ? ' draw-row-done' : isDelayed ? ' draw-row-delayed' : ' draw-row-upcoming'}">
             <div class="draw-cell-p1">
                 ${seedBadge(m.player1Seed)}
                 ${playerSpan(m.player1Name, m.player1Key, p1Won, p1Lost)}
@@ -868,9 +939,215 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ── Update draw sub-header ─────────────────────────────────────────────
+    let liveScoreUpdatedAt = null;
+    let drawAgeTimer = null;
+    let pendingLiveMatches = null;
+    let liveOverlayIds = [];
+
+    function scoreAgeApi() {
+        return (typeof TW !== 'undefined' && TW.ScoreAge) ? TW.ScoreAge : null;
+    }
+
+    function drawMatchDisplay(m) {
+        const age = scoreAgeApi();
+        if (!age) return null;
+        return age.displayFor(m, liveScoreUpdatedAt, Date.now());
+    }
+
+    function noteLiveScoreTime(value) {
+        const age = scoreAgeApi();
+        liveScoreUpdatedAt = age ? age.readUpdateTime(value, null) : (value || null);
+        if (typeof TW !== 'undefined') TW.drawScoreUpdatedAt = liveScoreUpdatedAt;
+    }
+
+    function matchHasWinner(m) {
+        if (!m) return false;
+        if (m.winner === 'player1' || m.winner === 'player2') return true;
+        if (m.winnerId != null && String(m.winnerId) !== '') return true;
+        return isFinishedStatus(m.status);
+    }
+
+    function playerKey(value) {
+        return value == null || value === '' ? '' : String(value);
+    }
+
+    function playersAlign(drawMatch, liveMatch) {
+        const d1 = playerKey(drawMatch.player1Key);
+        const d2 = playerKey(drawMatch.player2Key);
+        const l1 = playerKey(liveMatch.player1Key);
+        const l2 = playerKey(liveMatch.player2Key);
+        if (!d1 || !d2 || !l1 || !l2) return '';
+        if (d1 === l1 && d2 === l2) return 'same';
+        if (d1 === l2 && d2 === l1) return 'flip';
+        return '';
+    }
+
+    function sameRound(drawMatch, roundName, liveMatch) {
+        const liveRound = liveMatch.round || liveMatch.roundName || '';
+        const drawRound = roundName || drawMatch.round || '';
+        if (liveMatch.roundId != null && drawMatch.roundId != null
+            && String(liveMatch.roundId) === String(drawMatch.roundId)) return true;
+        if (!liveRound || !drawRound) return false;
+        return cleanRound(liveRound) === cleanRound(drawRound);
+    }
+
+    function sameTournament(liveMatch) {
+        const key = liveMatch.tournamentKey || liveMatch.tournamentId || liveMatch.tournament_key;
+        if (key == null || key === '') return true;
+        return String(key) === String(currentDrawKey);
+    }
+
+    function findDrawSlot(liveMatch) {
+        if (!liveMatch) return null;
+        const wantKey = liveMatch.matchKey != null && liveMatch.matchKey !== '' ? String(liveMatch.matchKey) : '';
+        if (wantKey) {
+            for (let r = 0; r < currentDrawRounds.length; r += 1) {
+                const round = currentDrawRounds[r];
+                const matches = round.matches || [];
+                for (let i = 0; i < matches.length; i += 1) {
+                    if (String(matches[i].matchKey) === wantKey) {
+                        return { round: round, index: i, match: matches[i] };
+                    }
+                }
+            }
+        }
+        for (let r = 0; r < currentDrawRounds.length; r += 1) {
+            const round = currentDrawRounds[r];
+            const matches = round.matches || [];
+            for (let i = 0; i < matches.length; i += 1) {
+                const m = matches[i];
+                if (!playersAlign(m, liveMatch)) continue;
+                if (!sameTournament(liveMatch)) continue;
+                if (!sameRound(m, round.round, liveMatch)) continue;
+                return { round: round, index: i, match: m };
+            }
+        }
+        return null;
+    }
+
+    function flipSetScores(scores) {
+        if (!Array.isArray(scores)) return scores;
+        return scores.map((set) => {
+            if (typeof set === 'string') {
+                const dash = set.indexOf('-');
+                if (dash === -1) return set;
+                return set.slice(dash + 1) + '-' + set.slice(0, dash);
+            }
+            if (set && typeof set === 'object') {
+                const next = Object.assign({}, set);
+                const p1 = set.p1 != null ? set.p1 : set.player1;
+                const p2 = set.p2 != null ? set.p2 : set.player2;
+                if (set.p1 != null || set.p2 != null) {
+                    next.p1 = p2;
+                    next.p2 = p1;
+                }
+                if (set.player1 != null || set.player2 != null) {
+                    next.player1 = p2;
+                    next.player2 = p1;
+                }
+                return next;
+            }
+            return set;
+        });
+    }
+
+    function overlayId(round, match) {
+        return String(match.matchKey || '') + ':' + String(round.round || '') + ':' + playerKey(match.player1Key) + ':' + playerKey(match.player2Key);
+    }
+
+    function clearLiveFlag(match) {
+        match.isLive = false;
+        const status = String(match.status == null ? '' : match.status).trim().toLowerCase();
+        if (status === 'live' || status === '1' || status === 'inplay' || status === 'in play'
+            || status === 'in-progress' || status === 'in progress') {
+            match.status = '';
+        }
+    }
+
+    function applyLiveMatches(matches) {
+        if (!currentDrawKey || !currentDrawRounds.length) {
+            pendingLiveMatches = Array.isArray(matches) ? matches : [];
+            return false;
+        }
+        const seen = [];
+        const finishedRounds = [];
+        let updated = false;
+        (matches || []).forEach((liveMatch) => {
+            const slot = findDrawSlot(liveMatch);
+            if (!slot) return;
+            if (matchHasWinner(slot.match)) return;
+            const align = playersAlign(slot.match, liveMatch);
+            const next = Object.assign({}, slot.match);
+            next.isLive = liveMatch.isLive === true || String(liveMatch.status || '').toLowerCase() === 'live';
+            if (liveMatch.status) next.status = liveMatch.status;
+            if (liveMatch.setScores != null) {
+                next.setScores = align === 'flip' ? flipSetScores(liveMatch.setScores) : liveMatch.setScores;
+            }
+            if (matchHasWinner(liveMatch)) {
+                if (liveMatch.winner === 'player1' || liveMatch.winner === 'player2') {
+                    next.winner = align === 'flip'
+                        ? (liveMatch.winner === 'player1' ? 'player2' : 'player1')
+                        : liveMatch.winner;
+                }
+                if (liveMatch.winnerId != null) next.winnerId = liveMatch.winnerId;
+                finishedRounds.push(cleanRound(slot.round.round));
+            }
+            slot.round.matches[slot.index] = next;
+            seen.push(overlayId(slot.round, next));
+            updated = true;
+        });
+        liveOverlayIds.forEach((id) => {
+            if (seen.indexOf(id) !== -1) return;
+            currentDrawRounds.forEach((round) => {
+                (round.matches || []).forEach((match, index) => {
+                    if (overlayId(round, match) !== id) return;
+                    if (matchHasWinner(match)) return;
+                    const next = Object.assign({}, match);
+                    clearLiveFlag(next);
+                    round.matches[index] = next;
+                    updated = true;
+                });
+            });
+        });
+        liveOverlayIds = seen;
+        pendingLiveMatches = null;
+        if (updated) {
+            updateDrawSubHeader(currentDrawRounds);
+            if (bracketMakerCtl && bracketMakerCtl.renderNow) bracketMakerCtl.renderNow();
+            else renderBracketView();
+            const labels = [...new Set(finishedRounds.filter(Boolean))];
+            if (labels.length) showDrawToast('Draw updated — new results in ' + labels.join(', '));
+        } else if (liveScoreUpdatedAt) {
+            updateDrawSubHeader(currentDrawRounds);
+        }
+        return updated;
+    }
+
+    function applyPendingLiveList() {
+        let list = pendingLiveMatches;
+        if ((!list || !list.length) && typeof LiveEngine !== 'undefined' && LiveEngine.getLastMatches) {
+            list = LiveEngine.getLastMatches();
+        }
+        if (list && list.length) applyLiveMatches(list);
+    }
+
+    function syncDrawLiveEngine() {
+        if (typeof LiveEngine === 'undefined') return;
+        if (!currentDrawKey) {
+            LiveEngine.stop();
+            return;
+        }
+        LiveEngine.setTour(currentDrawTour);
+        if (typeof LiveEngine.isPolling === 'function' && LiveEngine.isPolling()) LiveEngine.refresh();
+        else LiveEngine.start();
+    }
+
     function updateDrawSubHeader(rounds) {
         const allMatches = rounds.flatMap(r => r.matches);
-        const liveCount  = allMatches.filter(m => m.isLive || m.status === '1').length;
+        const age = scoreAgeApi();
+        const liveCount = allMatches.filter(m => age
+            ? age.isCurrentlyLive(m, liveScoreUpdatedAt, Date.now())
+            : (m.isLive || m.status === '1')).length;
         const subEl = document.getElementById('drawViewSub');
         if (!subEl) return;
 
@@ -883,11 +1160,45 @@ document.addEventListener('DOMContentLoaded', () => {
               ).round)
             : '';
 
-        const roundLabel = latestRound ? latestRound + ' · ' : '';
-        const liveLabel  = liveCount > 0
-            ? '<span class="draw-live-badge">' + liveCount + ' Live</span> · '
-            : '';
-        subEl.innerHTML = roundLabel + liveLabel + 'Updated moments ago';
+        subEl.replaceChildren();
+        if (latestRound) {
+            const roundBit = document.createElement('span');
+            roundBit.textContent = latestRound;
+            subEl.appendChild(roundBit);
+        }
+        if (liveCount > 0) {
+            if (subEl.childNodes.length) {
+                const sep = document.createElement('span');
+                sep.textContent = ' · ';
+                subEl.appendChild(sep);
+            }
+            const liveBit = document.createElement('span');
+            liveBit.className = 'draw-live-badge';
+            liveBit.textContent = liveCount + ' Live';
+            subEl.appendChild(liveBit);
+        }
+        if (allMatches.length) {
+            if (subEl.childNodes.length) {
+                const sep = document.createElement('span');
+                sep.textContent = ' · ';
+                subEl.appendChild(sep);
+            }
+            const note = document.createElement('span');
+            note.className = 'draw-scores-updated';
+            note.textContent = age ? age.pageNote(liveScoreUpdatedAt, Date.now()) : "Scores haven't been updated yet.";
+            subEl.appendChild(note);
+        }
+        if (typeof TW !== 'undefined') TW.drawScoreUpdatedAt = liveScoreUpdatedAt;
+    }
+
+    function armDrawAgeRecheck() {
+        if (drawAgeTimer) clearInterval(drawAgeTimer);
+        drawAgeTimer = setInterval(() => {
+            if (document.hidden || !currentDrawRounds.length) return;
+            updateDrawSubHeader(currentDrawRounds);
+            if (bracketMakerCtl && bracketMakerCtl.renderNow) bracketMakerCtl.renderNow();
+            else renderBracketView();
+        }, 30 * 1000);
     }
 
     // ── Open draw ─────────────────────────────────────────────────────────
@@ -896,8 +1207,10 @@ document.addEventListener('DOMContentLoaded', () => {
         currentDrawTour = tour;
         currentDrawName = tournamentName || '';
         currentDrawYear = parseInt(season, 10) || new Date().getFullYear();
+        liveOverlayIds = [];
 
         stopDrawLivePoll();   // cancel polling from any previously-open draw
+        syncDrawLiveEngine();
         currentDrawPayload = null;
         drawLayoutUserSet = false;
         currentDrawLayout = 'bracket';
@@ -913,25 +1226,33 @@ document.addEventListener('DOMContentLoaded', () => {
         const titleEl = document.getElementById('drawViewTitle');
         const subEl   = document.getElementById('drawViewSub');
         if (titleEl) titleEl.textContent = fullName + ' — Full Draw';
-        if (subEl)   subEl.innerHTML     = 'Loading…';
+        if (subEl)   subEl.textContent   = 'Loading…';
 
         // Reset controls
-        document.getElementById('roundTabs').innerHTML        = '';
-        document.getElementById('roundMatchesWrap').innerHTML =
-            '<div class="draw-loading"><span>Loading draw…</span></div>';
+        document.getElementById('roundTabs').replaceChildren();
+        const loadingDraw = document.createElement('div');
+        loadingDraw.className = 'draw-loading';
+        const loadingLabel = document.createElement('span');
+        loadingLabel.textContent = 'Loading draw…';
+        loadingDraw.appendChild(loadingLabel);
+        document.getElementById('roundMatchesWrap').replaceChildren(loadingDraw);
 
         try {
-            const data   = await apiFetch(`/api/draws?tournamentKey=${tournamentKey}&season=${season}&tour=${tour}`);
+            const fetched = await apiFetch(`/api/draws?tournamentKey=${tournamentKey}&season=${season}&tour=${tour}`, { includeResponse: true });
+            const data   = fetched && fetched.data ? fetched.data : fetched;
             const rounds = data.rounds || [];
             currentDrawRounds = rounds;
 
             if (!rounds.length) {
-                document.getElementById('roundMatchesWrap').innerHTML =
-                    '<p class="draw-empty">No draw data available yet — check back once the tournament begins.</p>';
+                const emptyDraw = document.createElement('p');
+                emptyDraw.className = 'draw-empty';
+                emptyDraw.textContent = 'No draw data available yet — check back once the tournament begins.';
+                document.getElementById('roundMatchesWrap').replaceChildren(emptyDraw);
                 return;
             }
 
             updateDrawSubHeader(rounds);
+            armDrawAgeRecheck();
 
             // Detect Round Robin: all rounds are RR or Bronze — no bracket
             // Coerce roundId to number since the API may return strings.
@@ -951,7 +1272,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Tear down any prior bracket-maker before (re)building controls.
             if (typeof TW !== 'undefined' && TW.BracketMaker) TW.BracketMaker.teardown();
             const bmHost = document.getElementById('bracketControls');
-            if (bmHost) bmHost.innerHTML = '';
+            if (bmHost) bmHost.replaceChildren();
 
             if (currentDrawIsRR) {
                 // Round Robin: show round tabs for flat-list navigation
@@ -1027,12 +1348,25 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             // Draw rendered — start live polling for results as they come in.
+            applyPendingLiveList();
+            syncDrawLiveEngine();
             startDrawLivePoll();
 
         } catch (err) {
-            document.getElementById('roundMatchesWrap').innerHTML =
-                errorCardHTML('Could not load draw.', 'window._retryDraw');
-            window._retryDraw = () => openDraw(tournamentKey, tournamentName, season);
+            const errorCard = document.createElement('div');
+            errorCard.className = 'error-card';
+            errorCard.setAttribute('role', 'alert');
+            const errorMsg = document.createElement('span');
+            errorMsg.className = 'error-card-msg';
+            errorMsg.textContent = 'Could not load draw.';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'error-retry-btn';
+            retry.textContent = 'Try again';
+            retry.addEventListener('click', () => openDraw(tournamentKey, tournamentName, season));
+            errorCard.appendChild(errorMsg);
+            errorCard.appendChild(retry);
+            document.getElementById('roundMatchesWrap').replaceChildren(errorCard);
             console.warn('Draw load failed:', err.message);
         }
     }
@@ -1042,9 +1376,12 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('drawView').style.display     = 'none';
         document.getElementById('calendarView').style.display = '';
         stopDrawLivePoll();
+        currentDrawKey = null;
+        liveOverlayIds = [];
+        pendingLiveMatches = null;
+        syncDrawLiveEngine();
         if (typeof TW !== 'undefined' && TW.BracketMaker) TW.BracketMaker.teardown();
         bracketMakerCtl = null;
-        currentDrawKey = null;
         currentDrawRounds = [];
         currentDrawPayload = null;
         drawLayoutUserSet = false;
@@ -1103,9 +1440,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const key = currentDrawKey;
         if (!key) return;
         try {
-            const data = await apiFetch(
-                `/api/draws?tournamentKey=${key}&season=${currentDrawYear}&tour=${currentDrawTour}`);
+            const fetched = await apiFetch(
+                `/api/draws?tournamentKey=${key}&season=${currentDrawYear}&tour=${currentDrawTour}`,
+                { includeResponse: true });
             if (currentDrawKey !== key) return;            // switched/closed mid-fetch
+            const data = fetched && fetched.data ? fetched.data : fetched;
             const fresh = data.rounds || [];
             const anyLive = fresh.some(r => (r.matches || []).some(m => m.isLive));
             let changed = [];
@@ -1114,6 +1453,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 changed = changedRoundLabels(currentDrawRounds, fresh);
                 currentDrawRounds.length = 0;              // in-place replace (keep reference)
                 fresh.forEach(r => currentDrawRounds.push(r));
+                liveOverlayIds = [];
+                applyPendingLiveList();
                 updateDrawSubHeader(currentDrawRounds);
                 needsRender = true;
             }
@@ -1144,35 +1485,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) stopDrawLivePoll();
-        else if (currentDrawKey && currentDrawRounds.length) startDrawLivePoll();
+        else if (currentDrawKey && currentDrawRounds.length) {
+            syncDrawLiveEngine();
+            startDrawLivePoll();
+        } else {
+            syncDrawLiveEngine();
+        }
     });
 
     // ── Live update subscription ─────────────────────────────────────────────
-    window.addEventListener('tw:live-update', ({ detail: { matches } }) => {
-        if (!currentDrawKey || !currentDrawRounds.length || !matches.length) return;
+    window.addEventListener('tw:live-update', ({ detail }) => {
+        if (detail && Object.prototype.hasOwnProperty.call(detail, 'fetchedAt')) {
+            noteLiveScoreTime(detail.fetchedAt);
+        }
+        applyLiveMatches(detail && detail.matches);
+    });
 
-        let updated = false;
-        matches.forEach(liveMatch => {
-            currentDrawRounds.forEach(r => {
-                r.matches.forEach((m, i) => {
-                    if (m.matchKey === liveMatch.matchKey || m.player1Key === liveMatch.player1Key) {
-                        r.matches[i] = Object.assign({}, m, liveMatch);
-                        updated = true;
-                    }
-                });
-            });
-        });
-
-        if (updated) {
-            updateDrawSubHeader(currentDrawRounds);
-            // Route through the maker if active so pick-mode/decoration survives a
-            // live update; else plain official re-render.
-            if (bracketMakerCtl && bracketMakerCtl.renderNow) bracketMakerCtl.renderNow();
-            else renderBracketView();
-
-            const liveRounds = [...new Set(matches.map(m => cleanRound(m.round)).filter(Boolean))];
-            if (liveRounds.length) {
-                showDrawToast('Draw updated — new results in ' + liveRounds.join(', '));
+    window.addEventListener('tw:live-status', ({ detail }) => {
+        if (detail && Object.prototype.hasOwnProperty.call(detail, 'fetchedAt')) {
+            noteLiveScoreTime(detail.fetchedAt);
+            if (currentDrawKey && currentDrawRounds.length) {
+                updateDrawSubHeader(currentDrawRounds);
+                if (bracketMakerCtl && bracketMakerCtl.renderNow) bracketMakerCtl.renderNow();
+                else renderBracketView();
             }
         }
     });
@@ -1180,6 +1515,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ── Init ───────────────────────────────────────────────────────────────
     document.getElementById('calYearLabel').textContent = calYear;
     buildAccordion(calYear);
+    syncDrawLiveEngine();
 
     // Deep-link: ?tournamentKey=X&season=Y&name=Z&tour=W opens a draw directly
     const qp      = new URLSearchParams(window.location.search);
