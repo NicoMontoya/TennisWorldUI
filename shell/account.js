@@ -1,6 +1,6 @@
 // DOM for /me and /picks. User strings are assigned with textContent only.
 
-import { PICK_SEGMENTS, PICKS_COPY, pointsLabel } from './picks.js';
+import { PICK_SEGMENTS, PICKS_CONFIDENCE_ENABLED, PICKS_COPY, pointsLabel } from './picks.js';
 import { GATE_COPY, guestLine } from './viewModel.js';
 
 function el(tag, className, text) {
@@ -245,10 +245,10 @@ function setAttrs(node, attrs) {
     Object.keys(attrs).forEach((name) => node.setAttribute(name, attrs[name]));
 }
 
-function playerAria(player, locked) {
-    if (locked) return `Locked, ${player.name}`;
-    if (player.picked) return `Picked ${player.name}`;
-    return `Pick ${player.name}`;
+function sideAria(side, name, locked, picked) {
+    if (locked) return `Locked, ${side}, ${name}`;
+    if (picked) return `Picked ${side}, ${name}`;
+    return `${side}, ${name}`;
 }
 
 function renderSegments(segment) {
@@ -273,6 +273,10 @@ function renderOpen(host, model) {
     if (model.loading) return;
     if (model.loadError) {
         host.appendChild(el('p', 's1-error', model.loadError));
+        const retry = el('button', 's1-secondary s1-hit', PICKS_COPY.retry);
+        retry.type = 'button';
+        retry.setAttribute('data-action', 'picks-retry');
+        host.appendChild(retry);
         return;
     }
     if (model.countingPauseNotice) {
@@ -309,10 +313,34 @@ function renderOpen(host, model) {
 function renderMatchCard(match) {
     const card = el('article', match.locked ? 's1-pick-card is-locked' : 's1-pick-card');
     setAttrs(card, { 'data-match-key': match.matchKey });
-    const halves = el('div', 's1-pick-halves');
-    (match.players || []).forEach((player) => halves.appendChild(renderHalf(match, player)));
-    card.appendChild(halves);
-    if (match.subline) card.appendChild(el('p', 's1-pick-meta', match.subline));
+    card.appendChild(el('h3', 's1-pick-question', match.question || ''));
+    if (match.eventLine) card.appendChild(el('p', 's1-pick-meta', match.eventLine));
+    const sides = el('div', 's1-pick-sides');
+    sides.appendChild(renderSide(match, {
+        side: 'yes',
+        label: PICKS_COPY.yes,
+        key: match.playerAKey,
+        name: match.playerAName,
+        picked: Boolean(match.yesPicked),
+        tinted: !match.yesPicked && !match.noPicked,
+    }));
+    const noWrap = el('div', 's1-pick-no');
+    noWrap.appendChild(renderSide(match, {
+        side: 'no',
+        label: PICKS_COPY.no,
+        key: match.playerBKey,
+        name: match.playerBName,
+        picked: Boolean(match.noPicked),
+        tinted: false,
+    }));
+    if (match.noHint) noWrap.appendChild(el('p', 's1-pick-no-hint', match.noHint));
+    sides.appendChild(noWrap);
+    card.appendChild(sides);
+    if (!match.locked && match.freePickLine) {
+        card.appendChild(el('p', 's1-pick-free', match.freePickLine));
+    }
+    renderPriceSlot(card, match);
+    renderConfidence(card, match);
     if (match.lockText) card.appendChild(el('p', 's1-pick-lock', match.lockText));
     if (match.h2hHref) {
         const h2h = el('a', 's1-h2h-link', 'Head-to-head \u203a');
@@ -329,25 +357,73 @@ function renderMatchCard(match) {
     return card;
 }
 
-function renderHalf(match, player) {
-    const picked = Boolean(player.picked);
-    const button = el('button', picked ? 's1-pick-half s1-hit is-picked' : 's1-pick-half s1-hit');
+function renderPriceSlot(card, match) {
+    // Invisible unless the server sent a price. Copy for a visible price is
+    // not decided, so this slot stays empty even if a price field appears.
+    if (match.price == null || match.price === '') return;
+}
+
+function renderConfidence(card, match) {
+    if (!PICKS_CONFIDENCE_ENABLED || !match.confidence || match.confidence.kind === 'none') return;
+    const box = el('div', 's1-pick-confidence');
+    const view = match.confidence;
+    if (view.kind === 'blank') {
+        box.appendChild(el('p', 's1-pick-confidence-prompt', view.prompt || PICKS_COPY.howSure));
+        const chips = el('div', 's1-pick-confidence-chips');
+        (view.chips || []).forEach((chip) => {
+            const button = el('button', 's1-pick-chip s1-hit', `${chip}%`);
+            button.type = 'button';
+            button.disabled = Boolean(match.locked);
+            setAttrs(button, {
+                'data-action': 'confidence-chip',
+                'data-match-key': match.matchKey,
+                'data-confidence': String(chip),
+            });
+            chips.appendChild(button);
+        });
+        box.appendChild(chips);
+    } else if (view.kind === 'set') {
+        box.appendChild(el('p', 's1-pick-confidence-text', view.text || ''));
+        const stepper = el('div', 's1-pick-confidence-step');
+        const minus = el('button', 's1-pick-step s1-hit', '\u2212');
+        minus.type = 'button';
+        setAttrs(minus, { 'data-action': 'confidence-step', 'data-match-key': match.matchKey, 'data-delta': '-1' });
+        const plus = el('button', 's1-pick-step s1-hit', '+');
+        plus.type = 'button';
+        setAttrs(plus, { 'data-action': 'confidence-step', 'data-match-key': match.matchKey, 'data-delta': '1' });
+        const clear = el('button', 's1-secondary s1-hit', PICKS_COPY.clearConfidence);
+        clear.type = 'button';
+        setAttrs(clear, { 'data-action': 'confidence-clear', 'data-match-key': match.matchKey });
+        stepper.appendChild(minus);
+        stepper.appendChild(plus);
+        stepper.appendChild(clear);
+        box.appendChild(stepper);
+    } else if (view.kind === 'locked') {
+        box.appendChild(el('p', 's1-pick-confidence-text', view.text || ''));
+    }
+    card.appendChild(box);
+}
+
+function renderSide(match, side) {
+    const picked = Boolean(side.picked);
+    let className = 's1-pick-side s1-hit';
+    if (side.side === 'yes') className += ' s1-pick-yes';
+    else className += ' s1-pick-no-btn';
+    if (picked) className += ' is-picked';
+    else if (side.tinted) className += ' is-tinted';
+    else className += ' is-neutral';
+    const button = el('button', className, side.label);
     button.type = 'button';
     button.disabled = Boolean(match.locked);
     setAttrs(button, {
         'data-action': 'pick',
         'data-match-key': match.matchKey,
-        'data-player-key': player.key,
-        'aria-label': playerAria(player, match.locked),
+        'data-player-key': side.key,
+        'data-side': side.side,
+        'aria-label': sideAria(side.label, side.name || '', match.locked, picked),
         'aria-pressed': picked ? 'true' : 'false',
     });
     if (match.locked) button.setAttribute('aria-disabled', 'true');
-    button.appendChild(el('span', 's1-pick-name', player.name || ''));
-    if (picked) {
-        const mark = el('span', 's1-pick-mark', PICKS_COPY.check);
-        mark.setAttribute('aria-hidden', 'true');
-        button.appendChild(mark);
-    }
     return button;
 }
 

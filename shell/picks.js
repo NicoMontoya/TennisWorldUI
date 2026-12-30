@@ -2,14 +2,28 @@
 // and points. This module renders locksAtUtc and grades it already received.
 // It never sends times, scores, odds, or points.
 
-import { formatClock, formatMatchWhen } from './derive.js';
+import { formatClock, formatDayLabel, formatMatchWhen, localDateISO } from './derive.js';
 import { matchupPath } from './matchup.js';
+
+// Confidence stays off until /api/picks accepts and returns a confidence value.
+// The current API silently ignores confidence, so this PR never sends it.
+export const PICKS_CONFIDENCE_ENABLED = false;
+export const CONFIDENCE_MIN = 50;
+export const CONFIDENCE_MAX = 99;
+export const CONFIDENCE_CHIPS = [50, 60, 70, 80, 90];
+export const CONFIDENCE_SAVE_MS = 600;
 
 export const PICKS_COPY = {
     open: 'Open',
     mine: 'My picks',
     leaders: 'Leaderboard',
     emptyOpen: 'No matches to pick right now. Check back soon.',
+    yes: 'Yes',
+    no: 'No',
+    retry: 'Retry',
+    freePick: 'Free pick · 1 point if you\'re right',
+    howSure: 'How sure are you? Optional',
+    clearConfidence: 'Clear',
     emptyMine: "You haven't made any picks yet.",
     emptyBoard: 'No results yet. Points show up after the first match finishes.',
     locked: 'Locked',
@@ -133,6 +147,99 @@ export function matchSubline(match, timeZone, now) {
     return round ? `${round} \u00b7 ${time}` : time;
 }
 
+export function displayPlayerName(value) {
+    if (typeof value !== 'string') return 'Player';
+    const name = value.trim();
+    return name || 'Player';
+}
+
+export function questionTitle(playerA, playerB) {
+    return `Will ${displayPlayerName(playerA)} beat ${displayPlayerName(playerB)}?`;
+}
+
+export function startTimeLabel(match, timeZone, now) {
+    if (match && match.startsAtUtc) {
+        const when = formatMatchWhen({ startsAtUtc: match.startsAtUtc }, timeZone, now);
+        if (when) return when;
+    }
+    return PICKS_COPY.tba;
+}
+
+export function cardEventLine(match, timeZone, now) {
+    const event = match && typeof match.tournamentName === 'string' ? match.tournamentName.trim() : '';
+    const round = match && typeof match.round === 'string' ? match.round.trim() : '';
+    const time = startTimeLabel(match, timeZone, now);
+    return [event, round, time].filter(Boolean).join(' \u00b7 ');
+}
+
+export function emptyOpenCopy(nextEvent) {
+    const event = nextEvent && typeof nextEvent.event === 'string' ? nextEvent.event.trim() : '';
+    const day = nextEvent && typeof nextEvent.day === 'string' ? nextEvent.day.trim() : '';
+    if (event && day) return `No matches open for picks right now. Next: ${event} starts ${day}.`;
+    return PICKS_COPY.emptyOpen;
+}
+
+export function nextPickEvent(tournaments, now, timeZone) {
+    const rows = Array.isArray(tournaments) ? tournaments : [];
+    if (!rows.length) return null;
+    const today = localDateISO(now == null ? Date.now() : now, timeZone || 'UTC');
+    if (!today) return null;
+    const next = rows
+        .filter((tournament) => tournament && tournament.tierClass === 'tour')
+        .filter((tournament) => tournament.startDate && tournament.startDate >= today)
+        .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate))
+            || String(a.name || '').localeCompare(String(b.name || '')))[0];
+    if (!next) return null;
+    const event = typeof next.name === 'string' ? next.name.trim() : '';
+    const day = formatDayLabel(next.startDate, now, timeZone || 'UTC');
+    if (!event || !day) return null;
+    return { event, day };
+}
+
+export function clampConfidence(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return null;
+    const whole = Math.round(n);
+    if (whole < CONFIDENCE_MIN) return CONFIDENCE_MIN;
+    if (whole > CONFIDENCE_MAX) return CONFIDENCE_MAX;
+    return whole;
+}
+
+export function readPriceField(row) {
+    if (!row || typeof row !== 'object') return null;
+    if (!Object.prototype.hasOwnProperty.call(row, 'price')) return null;
+    const value = row.price;
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    return null;
+}
+
+export function confidenceView(match, options = {}) {
+    if (!PICKS_CONFIDENCE_ENABLED && options.force !== true) return null;
+    const picked = match && match.pick;
+    if (!picked) return { kind: 'none' };
+    const locked = Boolean(match.locked);
+    const value = clampConfidence(match.confidence);
+    const player = picked === match.player1Key
+        ? displayPlayerName(match.player1Name)
+        : picked === match.player2Key
+            ? displayPlayerName(match.player2Name)
+            : '';
+    if (locked) {
+        if (value == null) return { kind: 'none' };
+        return { kind: 'locked', text: `You said ${value}%`, value };
+    }
+    if (value == null) {
+        return { kind: 'blank', prompt: PICKS_COPY.howSure, chips: CONFIDENCE_CHIPS.slice() };
+    }
+    return {
+        kind: 'set',
+        text: `${value}% sure ${player} wins`,
+        value,
+        player,
+    };
+}
+
 function text(value) {
     return typeof value === 'string' ? value : value == null ? '' : String(value);
 }
@@ -164,6 +271,9 @@ export function readOpenPayload(data) {
             savedPick: pick,
             locked: false,
             generation: 0,
+            price: readPriceField(row),
+            confidence: null,
+            savedConfidence: null,
         };
     }).filter(Boolean);
 }
@@ -382,22 +492,37 @@ export function presentPicks(state, options = {}) {
         matches: group.matches.map((match) => {
             const lockText = lockLabel(match, now, timeZone);
             const picked = match.pick || '';
+            const playerA = displayPlayerName(match.player1Name);
+            const playerB = displayPlayerName(match.player2Name);
+            const locked = lockText === PICKS_COPY.locked;
             return {
                 matchKey: match.matchKey,
+                question: questionTitle(playerA, playerB),
+                eventLine: cardEventLine(match, timeZone, now),
                 subline: matchSubline(match, timeZone, now),
                 lockText,
-                locked: lockText === PICKS_COPY.locked,
+                locked,
                 error: source.errors && source.errors[match.matchKey] ? source.errors[match.matchKey] : '',
                 h2hHref: matchupPath(match.player1Key, match.player2Key, match.tour || group.tour),
+                freePickLine: locked ? '' : PICKS_COPY.freePick,
+                price: match.price == null ? null : match.price,
+                playerAKey: match.player1Key,
+                playerBKey: match.player2Key,
+                playerAName: playerA,
+                playerBName: playerB,
+                noHint: `${playerB} wins`,
+                yesPicked: Boolean(picked) && picked === match.player1Key,
+                noPicked: Boolean(picked) && picked === match.player2Key,
+                confidence: confidenceView({ ...match, locked }),
                 players: [
                     {
                         key: match.player1Key,
-                        name: match.player1Name || 'Player',
+                        name: playerA,
                         picked: Boolean(picked) && picked === match.player1Key,
                     },
                     {
                         key: match.player2Key,
-                        name: match.player2Name || 'Player',
+                        name: playerB,
                         picked: Boolean(picked) && picked === match.player2Key,
                     },
                 ],
@@ -405,6 +530,7 @@ export function presentPicks(state, options = {}) {
         }),
     }));
     const ready = phase === 'ready';
+    const nextEvent = options.nextEvent || source.nextEvent || null;
     return {
         segment,
         loading,
@@ -413,7 +539,7 @@ export function presentPicks(state, options = {}) {
         countingPauseNotice: ready && countingPaused && groups.length ? PICKS_COPY.boardPaused : '',
         openNotice: ready ? openNotice : '',
         someHiddenNotice: ready && someHidden ? PICKS_COPY.someHidden : '',
-        emptyOpen: ready && !groups.length && !openNotice && !someHidden ? PICKS_COPY.emptyOpen : '',
+        emptyOpen: ready && !groups.length && !openNotice && !someHidden ? emptyOpenCopy(nextEvent) : '',
         mine: {
             showRecord: ready && mineRows.length > 0,
             record: `${tally.correct}\u2013${tally.wrong}`,
