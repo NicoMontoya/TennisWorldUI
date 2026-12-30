@@ -20,6 +20,7 @@ import {
     actionFromSave,
     emptyBoardState,
     idleBoard,
+    nextPickEvent,
     presentPicks,
     reducePicks,
     sampleBoard,
@@ -818,16 +819,17 @@ function storeBoard(account, next) {
     else livePicks = next;
 }
 
-function picksView(account, route) {
+function picksView(account, route, data) {
     return presentPicks(boardState(account, route), {
         segment: route.board,
         now: Date.now(),
         timeZone: zone(),
+        nextEvent: data ? nextPickEvent(data.tournaments, data.now || Date.now(), zone()) : null,
     });
 }
 
-function renderPicksScreen(host, account, route) {
-    const presented = account.status === 'member' ? picksView(account, route) : {};
+function renderPicksScreen(host, account, route, data) {
+    const presented = account.status === 'member' ? picksView(account, route, data) : {};
     renderPicks(host, {
         status: account.status,
         sampleNote: account.sampleNote,
@@ -1196,7 +1198,7 @@ async function paint() {
     else if (model.view === 'tournament') renderTournament(screen, model);
     else if (model.view === 'player') renderPlayer(screen, model);
     else if (model.view === 'rankings') renderRankings(screen, model);
-    else if (model.view === 'picks') renderPicksScreen(screen, account, route);
+    else if (model.view === 'picks') renderPicksScreen(screen, account, route, data);
     else if (model.view === 'me') renderMeScreen(screen, account, route);
     else if (model.view === 'matchup') renderMatchupScreen(screen, route);
     main.appendChild(screen);
@@ -1377,6 +1379,12 @@ function onClick(event) {
         }
         if (action === 'pick') {
             submitPick(actionNode.dataset.matchKey, actionNode.dataset.playerKey);
+            return;
+        }
+        if (action === 'picks-retry') {
+            livePicks = idleBoard();
+            kickPicks(accountFor(gateOpen(), currentRoute()));
+            paint();
             return;
         }
         if (action === 'matchup-surface') {

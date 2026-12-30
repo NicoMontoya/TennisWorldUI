@@ -148,10 +148,12 @@ describe('picks contract matches the API payloads', () => {
         const blob = JSON.stringify(match);
         expect(blob).not.toMatch(/email|memberId|rank_gap|odds|score|points/);
         expect(Object.keys(match).sort()).toEqual([
-            'date', 'generation', 'lockKind', 'locked', 'locksAtUtc', 'matchKey',
-            'pick', 'player1Key', 'player1Name', 'player2Key', 'player2Name',
-            'round', 'savedPick', 'startsAtUtc', 'status', 'tier', 'tour', 'tournamentKey', 'tournamentName',
+            'confidence', 'date', 'generation', 'lockKind', 'locked', 'locksAtUtc', 'matchKey',
+            'pick', 'player1Key', 'player1Name', 'player2Key', 'player2Name', 'price',
+            'round', 'savedConfidence', 'savedPick', 'startsAtUtc', 'status', 'tier', 'tour', 'tournamentKey', 'tournamentName',
         ].sort());
+        expect(match.price).toBeNull();
+        expect(match.confidence).toBeNull();
     });
 
     it('posts matchKey, playerKey, and tour', async () => {
@@ -339,7 +341,7 @@ describe('optimistic pick, revert, and 409', () => {
         expect(host.textContent).toContain('Jannik Sinner');
         const picked = walk(host).find((node) => node.getAttribute && node.getAttribute('aria-pressed') === 'true');
         expect(picked.disabled).toBe(true);
-        expect(picked.getAttribute('aria-label')).toBe('Locked, Carlos Alcaraz');
+        expect(picked.getAttribute('aria-label')).toBe('Locked, No, Carlos Alcaraz');
     });
 
     it('shows no pick when the first save is refused as locked', () => {
@@ -381,8 +383,9 @@ describe('optimistic pick, revert, and 409', () => {
         const openHost = mount();
         renderPicks(openHost, { status: 'member', ...openView });
         const button = walk(openHost).find((node) => node.getAttribute && node.getAttribute('data-player-key') === 'sinner');
-        expect(button.getAttribute('aria-label')).toBe(`Pick ${SCRIPT_NAME}`);
-        expect(button.textContent).toContain(SCRIPT_NAME);
+        expect(button.getAttribute('aria-label')).toBe(`Yes, ${SCRIPT_NAME}`);
+        expect(button.textContent).toBe('Yes');
+        expect(openHost.textContent).toContain(SCRIPT_NAME);
         expect(walk(openHost).some((node) => node.tagName === 'SCRIPT' || node.tagName === 'IMG')).toBe(false);
         ['shell/account.js', 'shell/picks.js', 'shell/picksClient.js', 'shell/sprint1.js'].forEach((file) => {
             expect(read(file)).not.toMatch(/innerHTML|insertAdjacentHTML|document\.write/);
@@ -544,17 +547,18 @@ describe('picks card start times', () => {
 
     it('lets pick names wrap at spaces and hyphens before breaking a long part', () => {
         const css = read('shell/sprint1.css');
-        const rule = css.match(/\.s1-pick-name\s*\{([^}]*)\}/);
+        const rule = css.match(/\.s1-pick-question\s*\{([^}]*)\}/);
         expect(rule[1]).toMatch(/overflow-wrap:\s*break-word/);
         expect(rule[1]).not.toMatch(/overflow-wrap:\s*anywhere/);
+        expect(css).toMatch(/\.s1-pick-side\s*\{[^}]*min-height:\s*48px/);
         expect(css).toMatch(/\.s1-board-acc\s*\{[^}]*color:\s*var\(--text-secondary\)/);
     });
 });
 
-describe('service worker tw-v65', () => {
+describe('service worker tw-v66', () => {
     it('never caches /api/picks or /api/leaderboard', () => {
         const sw = read('sw.js');
-        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v65'/);
+        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v66'/);
         expect(sw).toMatch(/pathname === '\/api\/picks' \|\| pathname\.startsWith\('\/api\/picks\/'\)/);
         expect(sw).toMatch(/pathname === '\/api\/leaderboard' \|\| pathname\.startsWith\('\/api\/leaderboard\/'\)/);
         expect(sw).toMatch(/if \(isPrivateApi\(url\.pathname\)\)/);

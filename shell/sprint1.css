@@ -935,45 +935,110 @@ html[data-tw-preview="sprint1"] :focus-visible {
 
 .s1-pick-card {
     margin: 0 0 0.85rem;
+    padding: 0.85rem 0.75rem 0.35rem;
     border: 1px solid var(--border);
     background: var(--bg-card);
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow-x: hidden;
 }
 
 .s1-pick-card.is-locked { opacity: 0.72; }
 
-.s1-pick-halves {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+.s1-pick-question {
+    margin: 0 0 0.3rem;
+    font-family: var(--font-serif);
+    font-size: 1.2rem;
+    font-weight: 600;
+    line-height: 1.25;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+    word-break: normal;
+    hyphens: manual;
 }
 
-.s1-pick-half {
+.s1-pick-sides {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 0.55rem;
+    margin: 0.7rem 0 0;
+}
+
+.s1-pick-no {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.s1-pick-side {
     appearance: none;
-    min-height: 72px;
+    min-height: 48px;
+    width: 100%;
     margin: 0;
-    border: 0;
-    border-bottom: 1px solid var(--border);
-    background: transparent;
-    color: inherit;
-    font-family: var(--font-serif);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
     font-size: 1.05rem;
+    font-weight: 600;
     line-height: 1.2;
-    padding: 0.75rem 0.55rem;
+    padding: 0.55rem 0.45rem;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
     text-align: center;
+    box-sizing: border-box;
 }
 
-.s1-pick-half + .s1-pick-half { border-left: 1px solid var(--border); }
-
-.s1-pick-half.is-picked {
-    background: var(--accent-live);
-    color: var(--accent-live-ink);
+.s1-pick-yes.is-tinted {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--text-primary);
 }
 
-.s1-pick-half:disabled { cursor: default; }
+.s1-pick-side.is-picked {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+.s1-pick-side.is-neutral {
+    background: var(--bg-card);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+
+.s1-pick-side:disabled { cursor: default; }
+
+.s1-pick-no-hint,
+.s1-pick-free,
+.s1-pick-meta,
+.s1-pick-lock {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+
+.s1-pick-no-hint {
+    padding: 0.28rem 0.1rem 0;
+    text-align: center;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+.s1-pick-free {
+    padding: 0.55rem 0 0;
+    font-size: 0.78rem;
+}
+
+.s1-pick-meta { padding: 0; }
+
+.s1-pick-lock { padding: 0.35rem 0 0.15rem; }
 
 .s1-pick-name {
     min-width: 0;
@@ -983,17 +1048,6 @@ html[data-tw-preview="sprint1"] :focus-visible {
 }
 
 .s1-pick-mark { font-family: var(--font-sans); }
-
-.s1-pick-meta,
-.s1-pick-lock {
-    margin: 0;
-    padding: 0.35rem 0.75rem 0;
-    font-family: var(--font-sans);
-    font-size: 0.82rem;
-    color: var(--text-secondary);
-}
-
-.s1-pick-lock { padding-bottom: 0.15rem; }
 
 .s1-h2h-link {
     display: inline-flex;
@@ -1009,7 +1063,11 @@ html[data-tw-preview="sprint1"] :focus-visible {
 .s1-h2h-link:hover,
 .s1-h2h-link:focus-visible { text-decoration: underline; }
 
-.s1-pick-card .s1-error { padding: 0 0.75rem 0.75rem; }
+.s1-pick-card .s1-error { padding: 0.45rem 0 0.35rem; }
+
+.s1-screen > .s1-secondary[data-action="picks-retry"] {
+    margin: 0.55rem 0 0.85rem;
+}
 
 .s1-record-head {
     display: flex;
