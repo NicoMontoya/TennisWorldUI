@@ -1,7 +1,7 @@
 // Same-origin JSON for member picks. Credentials travel as the session cookie.
 // The body of a save is matchKey, playerKey, and tour.
 
-import { readLeaderboardPayload, readMinePayload, readOpenPayload, readPausedTours, readSomeHidden } from './picks.js';
+import { readLeaderboardPayload, readMinePayload, readMineSummary, readOpenPayload, readPausedTours, readSomeHidden } from './picks.js';
 
 export function pickRequestBody(matchKey, playerKey, tour) {
     return {
@@ -113,6 +113,7 @@ export async function loadMemberPicks(deps) {
             pausedTours: readPausedTours(openResult.data),
             someHidden: readSomeHidden(openResult.data),
             mine: readMinePayload(mineResult.data),
+            mineSummary: readMineSummary(mineResult.data),
             board: readLeaderboardPayload(boardResult.data),
             countingPaused: boardResult.countingPaused === true,
             errors: {},

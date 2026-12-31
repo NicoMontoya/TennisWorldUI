@@ -15,17 +15,19 @@ import { buildMatchRow, chipModifier } from './matchRow.js';
 import { applyNav, planClick } from './navPlan.js';
 import { sampleFixturesAllowed } from './previewGate.js';
 import { hrefFor, parseLocation, resolveLegacyEntity, safeId } from './router.js';
-import { renderMe, renderPicks, restorePickFocus, syncMinePin } from './account.js';
+import { renderMe, renderPicks, restoreMineChipFocus, restorePickFocus, syncMinePin } from './account.js';
 import {
     actionFromSave,
     emptyBoardState,
     idleBoard,
     nextPickEvent,
     presentPicks,
+    readMinePayload,
+    readMineSummary,
     reducePicks,
     sampleBoard,
 } from './picks.js';
-import { loadMemberPicks, savePick } from './picksClient.js';
+import { loadMemberPicks, loadMine, savePick } from './picksClient.js';
 import { loadMatchup } from './matchupClient.js';
 import {
     presentError,
@@ -73,6 +75,8 @@ let cooldownTimer = null;
 let livePicks = idleBoard();
 let picksSignedOutAfterSave = false;
 let pendingPickFocus = null;
+let pendingMineChipFocus = null;
+let pendingMineCard = null;
 let samplePicksState = null;
 let lockTimer = null;
 let matchupToken = 0;
@@ -823,6 +827,7 @@ function storeBoard(account, next) {
 function picksView(account, route, data) {
     return presentPicks(boardState(account, route), {
         segment: route.board,
+        mineFilter: route.mineFilter,
         now: Date.now(),
         timeZone: zone(),
         nextEvent: data ? nextPickEvent(data.tournaments, data.now || Date.now(), zone()) : null,
@@ -842,6 +847,40 @@ function renderPicksScreen(host, account, route, data) {
 function renderMeScreen(host, account, route) {
     const record = account.status === 'member' ? picksView(account, route).meLine : '';
     renderMe(host, { ...meScreen(account), record }, accountActions());
+}
+
+function retryMine() {
+    const account = accountFor(gateOpen(), currentRoute());
+    if (account.status !== 'member' || account.sampleSession || !shouldFetchPicks(account)) {
+        livePicks = { ...boardState(account, currentRoute()), phase: 'ready' };
+        paint();
+        return;
+    }
+    loadMine().then((result) => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
+        if (result.auth === 'signed-out' || result.status === 401) {
+            liveAccount = blankAccount('signed-out');
+            livePicks = idleBoard();
+        } else if (result.status === 403) {
+            liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
+            livePicks = idleBoard();
+        } else if (result.ok) {
+            livePicks = {
+                ...livePicks,
+                phase: 'ready',
+                loadError: '',
+                mine: readMinePayload(result.data),
+                mineSummary: readMineSummary(result.data),
+            };
+        } else {
+            livePicks = { ...livePicks, phase: 'error', loadError: NETWORK_ERROR };
+        }
+        paint();
+    }).catch(() => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
+        livePicks = { ...livePicks, phase: 'error', loadError: NETWORK_ERROR };
+        paint();
+    });
 }
 
 function kickPicks(account) {
@@ -1209,6 +1248,19 @@ async function paint() {
     if (pendingPickFocus && model.view === 'picks') {
         restorePickFocus(screen, pendingPickFocus.matchKey, pendingPickFocus.side);
     }
+    if (pendingMineChipFocus && model.view === 'picks') {
+        restoreMineChipFocus(screen, pendingMineChipFocus);
+    }
+    if (pendingMineCard && model.view === 'picks') {
+        const cards = screen.querySelectorAll('[data-match-key]');
+        for (let i = 0; i < cards.length; i += 1) {
+            if (cards[i].dataset && cards[i].dataset.matchKey === pendingMineCard) {
+                cards[i].scrollIntoView({ block: 'nearest' });
+                break;
+            }
+        }
+        pendingMineCard = null;
+    }
     if (model.view === 'tournament' && model.tournament && !model.tournament.missing && model.tournament.tab === 'draw') {
         mountDraw(model);
     }
@@ -1380,8 +1432,24 @@ function onClick(event) {
         if (action === 'board') {
             const board = actionNode.dataset.board;
             if (board === 'open' || board === 'mine' || board === 'leaders') {
-                go({ kind: 'filter', patch: { board } });
+                go({ kind: 'filter', patch: { board, mineFilter: board === 'mine' ? (route.mineFilter || '') : '' } });
             }
+            return;
+        }
+        if (action === 'mine-filter') {
+            const next = actionNode.dataset.mineFilter;
+            const current = route.mineFilter || '';
+            pendingMineChipFocus = next;
+            go({ kind: 'filter', patch: { board: 'mine', mineFilter: current === next ? '' : next } });
+            return;
+        }
+        if (action === 'mine-change') {
+            pendingMineCard = actionNode.dataset.matchKey || '';
+            go({ kind: 'filter', patch: { board: 'open', mineFilter: '' } });
+            return;
+        }
+        if (action === 'mine-retry') {
+            retryMine();
             return;
         }
         if (action === 'pick') {

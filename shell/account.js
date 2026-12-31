@@ -427,12 +427,40 @@ function renderSide(match, side) {
     return button;
 }
 
+function renderMineStrip(mine) {
+    const wrap = el('div', 's1-mine-strip-wrap');
+    const strip = el('div', 's1-mine-strip');
+    strip.setAttribute('role', 'toolbar');
+    strip.setAttribute('aria-label', 'My picks filters');
+    (mine.chips || []).forEach((chip) => {
+        const button = el('button', 's1-mine-chip s1-hit', chip.label || '');
+        button.type = 'button';
+        button.setAttribute('aria-pressed', chip.pressed ? 'true' : 'false');
+        button.setAttribute('data-action', 'mine-filter');
+        button.setAttribute('data-mine-filter', chip.id);
+        strip.appendChild(button);
+    });
+    wrap.appendChild(strip);
+    if ((mine.chips || []).length > 3) wrap.className += ' is-scrollable';
+    return wrap;
+}
+
 function renderMine(host, model) {
     const mine = model.mine || {};
     if (model.loading) return;
     if (model.loadError) {
         host.appendChild(el('p', 's1-error', model.loadError));
+        const retry = el('button', 's1-secondary s1-hit', PICKS_COPY.retry);
+        retry.type = 'button';
+        retry.setAttribute('data-action', 'mine-retry');
+        host.appendChild(retry);
         return;
+    }
+    host.appendChild(renderMineStrip(mine));
+    if (mine.pauseNotice) {
+        const pause = el('p', 's1-note', mine.pauseNotice);
+        pause.setAttribute('role', 'status');
+        host.appendChild(pause);
     }
     if (mine.showRecord) {
         const head = el('div', 's1-record-head');
@@ -442,24 +470,35 @@ function renderMine(host, model) {
     }
     if (!mine.rows || !mine.rows.length) {
         host.appendChild(el('p', 's1-empty', mine.empty || PICKS_COPY.emptyMine));
+        if (mine.seeOpen) {
+            const see = el('button', 's1-secondary s1-hit', 'See open matches');
+            see.type = 'button';
+            see.setAttribute('data-action', 'board');
+            see.setAttribute('data-board', 'open');
+            host.appendChild(see);
+        }
         return;
     }
     const list = el('ul', 's1-mine-list');
     (mine.rows || []).forEach((row) => {
         const item = el('li', `s1-mine-row is-${row.result || 'pending'}`);
+        item.setAttribute('data-match-key', row.matchKey || '');
         const main = el('div', 's1-mine-main');
-        main.appendChild(el('p', 's1-mine-names', row.names || ''));
-        if (row.picked) main.appendChild(el('p', 's1-mine-picked', row.picked));
-        if (row.meta) main.appendChild(el('p', 's1-note', row.meta));
+        main.appendChild(el('p', 's1-mine-question', row.question || row.names || ''));
+        if (row.line) main.appendChild(el('p', 's1-mine-line', row.line));
+        if (row.paused) main.appendChild(el('p', 's1-note', PICKS_COPY.matchPaused));
         item.appendChild(main);
-        const status = el('p', 's1-mine-status', row.label || '');
-        if (row.mark) {
-            const mark = el('span', 's1-mine-mark', ` ${row.mark}`);
-            mark.setAttribute('aria-hidden', 'true');
-            status.appendChild(mark);
+        if (row.change) {
+            const change = el('a', 's1-mine-change', 'Change');
+            change.href = '/picks';
+            change.setAttribute('href', '/picks');
+            change.setAttribute('data-nav', 'view');
+            change.setAttribute('data-action', 'mine-change');
+            change.setAttribute('data-match-key', row.matchKey || '');
+            item.appendChild(change);
+        } else {
+            item.appendChild(el('p', 's1-mine-status', row.label || ''));
         }
-        if (row.extra) status.appendChild(el('span', 's1-mine-extra', ` ${row.extra}`));
-        item.appendChild(status);
         list.appendChild(item);
     });
     host.appendChild(list);
@@ -537,6 +576,22 @@ export function restorePickFocus(root, matchKey, side) {
         const btn = buttons[i];
         const data = btn && btn.dataset ? btn.dataset : {};
         if (data.matchKey === key && data.side === which) {
+            if (typeof btn.focus === 'function') btn.focus();
+            return btn;
+        }
+    }
+    return null;
+}
+
+export function restoreMineChipFocus(root, filter) {
+    if (!root || typeof root.querySelectorAll !== 'function') return null;
+    const which = filter == null ? '' : String(filter);
+    if (!which) return null;
+    const buttons = root.querySelectorAll('button');
+    for (let i = 0; i < buttons.length; i += 1) {
+        const btn = buttons[i];
+        const data = btn && btn.dataset ? btn.dataset : {};
+        if (data.mineFilter === which) {
             if (typeof btn.focus === 'function') btn.focus();
             return btn;
         }

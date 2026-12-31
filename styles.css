@@ -48,6 +48,7 @@
     /* Borders */
     --border:        #e4e4e0;
     --border-strong: #c4c4be;
+    --border-control: #8a8a84;
 
     /* Fonts */
     --font-serif: 'EB Garamond', Georgia, 'Times New Roman', serif;
@@ -95,6 +96,7 @@
 
     --border:        #21262d;
     --border-strong: #30363d;
+    --border-control: #6e7681;
 
     color-scheme: dark;
 }
