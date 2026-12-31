@@ -407,17 +407,19 @@ describe('optimistic pick, revert, and 409', () => {
         expect(view.mine.points).toBe('1 pt');
         expect(host.textContent).toContain('1 pt');
         expect(host.textContent).not.toContain('1 pts');
-        expect(host.textContent).toContain('Correct');
+        expect(host.textContent).toContain('Correct +1');
         expect(host.textContent).toContain('Wrong');
-        expect(host.textContent).toContain('Pending');
-        expect(host.textContent).toContain('Walkover');
-        expect(host.textContent).toContain('Cancelled');
-        expect(host.textContent).toContain('Player changed');
-        expect(host.textContent).toContain('\u2713');
-        expect(host.textContent).toContain('+1');
-        expect(host.textContent).toContain('\u2717');
+        expect(host.textContent).toContain('This match is paused while we update the schedule.');
+        expect(host.textContent).toContain('Void \u00b7 Walkover');
+        expect(host.textContent).toContain('Void \u00b7 Cancelled');
+        expect(host.textContent).toContain('Void \u00b7 Player changed');
+        expect(host.textContent).toContain('Will Jannik Sinner beat Carlos Alcaraz?');
         const labels = view.mine.rows.map((row) => row.label);
-        expect(labels).toEqual(['Correct', 'Wrong', 'Pending', 'Walkover', 'Cancelled', 'Player changed', 'Void']);
+        expect(labels).toEqual([
+            'Correct +1', 'Wrong', 'This match is paused while we update the schedule.', 'Void \u00b7 Walkover', 'Void \u00b7 Cancelled', 'Void \u00b7 Player changed', 'Void',
+        ]);
+        expect(view.mine.rows[2].change).toBe(false);
+        expect(view.mine.counts.open).toBe(1);
     });
 });
 
