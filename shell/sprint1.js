@@ -15,7 +15,7 @@ import { buildMatchRow, chipModifier } from './matchRow.js';
 import { applyNav, planClick } from './navPlan.js';
 import { sampleFixturesAllowed } from './previewGate.js';
 import { hrefFor, parseLocation, resolveLegacyEntity, safeId } from './router.js';
-import { renderMe, renderPicks, syncMinePin } from './account.js';
+import { renderMe, renderPicks, restorePickFocus, syncMinePin } from './account.js';
 import {
     actionFromSave,
     emptyBoardState,
@@ -72,6 +72,7 @@ let sessionStarted = false;
 let cooldownTimer = null;
 let livePicks = idleBoard();
 let picksSignedOutAfterSave = false;
+let pendingPickFocus = null;
 let samplePicksState = null;
 let lockTimer = null;
 let matchupToken = 0;
@@ -875,8 +876,11 @@ function submitPick(matchKey, playerKey) {
     if (account.status !== 'member' || !matchKey || !playerKey) return;
     const next = reducePicks(boardState(account, route), { type: 'tap', matchKey, playerKey });
     storeBoard(account, next.state);
-    paint();
-    if (!next.request || account.sampleSession || !shouldFetchPicks(account)) return;
+    const waiting = Boolean(next.request && !account.sampleSession && shouldFetchPicks(account));
+    paint().then(() => {
+        if (!waiting) pendingPickFocus = null;
+    });
+    if (!waiting) return;
     const pending = next.request;
     savePick(pending.matchKey, pending.playerKey, pending.tour).then((result) => {
         if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
@@ -891,11 +895,11 @@ function submitPick(matchKey, playerKey) {
         } else {
             livePicks = reduced.state;
         }
-        paint();
+        paint().then(() => { pendingPickFocus = null; });
     }).catch(() => {
         if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
         livePicks = reducePicks(livePicks, actionFromSave(pending, { network: true, status: 0 })).state;
-        paint();
+        paint().then(() => { pendingPickFocus = null; });
     });
 }
 
@@ -1202,6 +1206,9 @@ async function paint() {
     else if (model.view === 'me') renderMeScreen(screen, account, route);
     else if (model.view === 'matchup') renderMatchupScreen(screen, route);
     main.appendChild(screen);
+    if (pendingPickFocus && model.view === 'picks') {
+        restorePickFocus(screen, pendingPickFocus.matchKey, pendingPickFocus.side);
+    }
     if (model.view === 'tournament' && model.tournament && !model.tournament.missing && model.tournament.tab === 'draw') {
         mountDraw(model);
     }
@@ -1378,6 +1385,14 @@ function onClick(event) {
             return;
         }
         if (action === 'pick') {
+            if (event.detail === 0) {
+                pendingPickFocus = {
+                    matchKey: actionNode.dataset.matchKey,
+                    side: actionNode.dataset.side,
+                };
+            } else {
+                pendingPickFocus = null;
+            }
             submitPick(actionNode.dataset.matchKey, actionNode.dataset.playerKey);
             return;
         }

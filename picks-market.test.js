@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { renderPicks } from './shell/account.js';
+import { renderPicks, restorePickFocus } from './shell/account.js';
 import {
     CONFIDENCE_MAX,
     CONFIDENCE_MIN,
@@ -262,5 +262,54 @@ describe('Kalshi-style yes/no pick card', () => {
         const retry = walk(host).find((node) => node.tagName === 'BUTTON' && node.textContent === 'Retry');
         expect(retry).toBeTruthy();
         expect(retry.getAttribute('data-action')).toBe('picks-retry');
+    });
+
+    it('restores focus to the same Yes/No button after a re-render', () => {
+        const view = presentPicks(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz' })]), {
+            segment: 'open',
+            now: NOW,
+            timeZone: 'UTC',
+        });
+        const first = mount();
+        renderPicks(first, { status: 'member', ...view });
+        const again = mount();
+        renderPicks(again, { status: 'member', ...view });
+        const buttons = walk(again).filter((node) => node.tagName === 'BUTTON' && node.getAttribute('data-side'));
+        buttons.forEach((button) => {
+            button.dataset = {
+                matchKey: button.getAttribute('data-match-key'),
+                side: button.getAttribute('data-side'),
+            };
+            button.focus = function focus() { this.focused = true; };
+        });
+        again.querySelectorAll = (selector) => (selector === 'button' ? buttons : []);
+        const restored = restorePickFocus(again, 'm1', 'yes');
+        expect(restored).toBe(buttons.find((button) => button.dataset.side === 'yes'));
+        expect(restored.focused).toBe(true);
+        expect(buttons.find((button) => button.dataset.side === 'no').focused).toBeUndefined();
+        const accountSrc = readFileSync(new URL('./shell/account.js', import.meta.url), 'utf8');
+        expect(accountSrc).toMatch(/data\.matchKey === key && data\.side === which/);
+        expect(accountSrc).not.toMatch(/querySelector\([^)]*matchKey/);
+        expect(readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8')).toMatch(/restorePickFocus/);
+        expect(readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8')).toMatch(/event\.detail === 0/);
+    });
+
+    it('does not fade a locked card with opacity', () => {
+        const css = readFileSync(new URL('./shell/sprint1.css', import.meta.url), 'utf8');
+        expect(css).not.toMatch(/\.s1-pick-card\.is-locked\s*\{[^}]*opacity/);
+        expect(css).toMatch(/\.s1-pick-card\.is-locked \.s1-pick-side:not\(\.is-picked\)\s*\{[^}]*border-style:\s*dashed/);
+        expect(css).toMatch(/\.s1-pick-side\.is-picked\s*\{[^}]*background:\s*var\(--accent-strong\)/);
+        const tokens = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+        expect(tokens).toMatch(/--accent-strong:\s*#c0392b/);
+        expect(tokens).toMatch(/--accent-strong:\s*#c93a31/);
+        expect(tokens).toMatch(/--accent:\s*#c0392b/);
+        expect(tokens).toMatch(/--accent:\s*#f85149/);
+        const { host } = render(ready([openMatch({ locked: true, pick: 'alcaraz', savedPick: 'alcaraz' })]));
+        const card = cardOf(host);
+        expect(card.className).toContain('is-locked');
+        const picked = walk(card).find((node) => node.getAttribute && node.getAttribute('data-side') === 'yes');
+        const unpicked = walk(card).find((node) => node.getAttribute && node.getAttribute('data-side') === 'no');
+        expect(unpicked.className).not.toContain('is-picked');
+        expect(picked.className).toContain('is-picked');
     });
 });

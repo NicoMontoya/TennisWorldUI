@@ -527,6 +527,23 @@ export function syncMinePin(root, frame) {
     pin.hidden = !(rect.height > 0 && off);
 }
 
+export function restorePickFocus(root, matchKey, side) {
+    if (!root || typeof root.querySelectorAll !== 'function') return null;
+    const key = matchKey == null ? '' : String(matchKey);
+    const which = side == null ? '' : String(side);
+    if (!key || !which) return null;
+    const buttons = root.querySelectorAll('button');
+    for (let i = 0; i < buttons.length; i += 1) {
+        const btn = buttons[i];
+        const data = btn && btn.dataset ? btn.dataset : {};
+        if (data.matchKey === key && data.side === which) {
+            if (typeof btn.focus === 'function') btn.focus();
+            return btn;
+        }
+    }
+    return null;
+}
+
 export function renderPicks(host, model) {
     const state = model || {};
     host.appendChild(el('h1', 's1-title', GATE_COPY.picksTitle));
