@@ -408,15 +408,17 @@ describe('optimistic pick, revert, and 409', () => {
         expect(host.textContent).not.toContain('1 pts');
         expect(host.textContent).toContain('Correct +1');
         expect(host.textContent).toContain('Wrong');
-        expect(host.textContent).toContain('Locked');
+        expect(host.textContent).toContain('This match is paused while we update the schedule.');
         expect(host.textContent).toContain('Void \u00b7 Walkover');
         expect(host.textContent).toContain('Void \u00b7 Cancelled');
         expect(host.textContent).toContain('Void \u00b7 Player changed');
         expect(host.textContent).toContain('Will Jannik Sinner beat Carlos Alcaraz?');
         const labels = view.mine.rows.map((row) => row.label);
         expect(labels).toEqual([
-            'Correct +1', 'Wrong', 'Locked', 'Void \u00b7 Walkover', 'Void \u00b7 Cancelled', 'Void \u00b7 Player changed', 'Void',
+            'Correct +1', 'Wrong', 'This match is paused while we update the schedule.', 'Void \u00b7 Walkover', 'Void \u00b7 Cancelled', 'Void \u00b7 Player changed', 'Void',
         ]);
+        expect(view.mine.rows[2].change).toBe(false);
+        expect(view.mine.counts.open).toBe(1);
     });
 });
 

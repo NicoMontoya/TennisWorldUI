@@ -280,7 +280,7 @@ describe('My picks positions strip', () => {
         expect(view.mine.counts.locked).toBe(4);
     });
 
-    it('does not mark pending picks Locked just because open matches are missing', () => {
+    it('shows Couldn\'t load matches only when the matches request failed', () => {
         const pending = mineRow({ matchKey: 'open-1', result: 'pending', lockedAt: null, startsAtUtc: '' });
         const view = presentPicks({
             phase: 'error',
@@ -293,6 +293,7 @@ describe('My picks positions strip', () => {
         }, { segment: 'mine', now: NOW, timeZone: 'UTC' });
         expect(view.mine.ready).toBe(false);
         expect(view.mine.matchesError).toBe('Couldn\'t load matches.');
+        expect(view.mine.loadingText).toBe('');
         expect(view.mine.rows).toEqual([]);
         expect(view.mine.chips.map((chip) => chip.label)).toEqual(['Open', 'Locked', 'Settled']);
         const host = mount();
@@ -301,6 +302,43 @@ describe('My picks positions strip', () => {
         expect(host.textContent).toContain('Retry');
         expect(host.textContent).not.toContain('You picked');
         expect(host.textContent).not.toMatch(/\d+ open/);
+    });
+
+    it('renders a pending pick with lockedAt null and no open match as paused Open', () => {
+        const view = present([mineRow({ matchKey: 'gone-1', result: 'pending', lockedAt: null })]);
+        expect(view.mine.loadingText).toBe('');
+        expect(view.mine.counts).toEqual({ open: 1, locked: 0, settled: 0, void: 0 });
+        expect(view.mine.rows[0].state).toBe('paused');
+        expect(view.mine.rows[0].label).toBe('This match is paused while we update the schedule.');
+        expect(view.mine.rows[0].change).toBe(false);
+        const host = mount();
+        renderPicks(host, { status: 'member', ...view });
+        expect(host.textContent).not.toContain('Loading your picks');
+        expect(host.textContent).toContain('1 open');
+        expect(host.textContent).toContain('This match is paused while we update the schedule.');
+        expect(host.textContent).not.toContain('Change');
+        const status = walk(host).find((node) => node.className === 's1-mine-status is-paused');
+        expect(status).toBeTruthy();
+    });
+
+    it('treats a TBA-start open match as Open with Change', () => {
+        const tba = { ...openMatch('tba-1'), startsAtUtc: '', locksAtUtc: '' };
+        const view = present([mineRow({ matchKey: 'tba-1', lockedAt: null })], { open: [tba] });
+        expect(view.mine.loadingText).toBe('');
+        expect(view.mine.counts.open).toBe(1);
+        expect(view.mine.rows[0].state).toBe('open');
+        expect(view.mine.rows[0].change).toBe(true);
+        const host = mount();
+        renderPicks(host, { status: 'member', ...view });
+        expect(host.textContent).toContain('Change');
+        expect(host.textContent).not.toContain('Loading your picks');
+    });
+
+    it('locks a pending pick whose open-list lock time has passed', () => {
+        const past = { ...openMatch('late-1'), startsAtUtc: '2026-11-19T12:00:00.000Z', locksAtUtc: '2026-11-19T12:00:00.000Z' };
+        const view = present([mineRow({ matchKey: 'late-1', lockedAt: null })], { open: [past] });
+        expect(view.mine.rows[0].state).toBe('locked');
+        expect(view.mine.counts).toEqual({ open: 0, locked: 1, settled: 0, void: 0 });
     });
 
     it('recounts from a fresh mine and open read after Retry', async () => {
@@ -365,43 +403,117 @@ describe('My picks positions strip', () => {
         expect(view.mine.rows[0].label).toBe(needle);
     });
 
-    it('shows loading copy and chip names without counts when a pending pick has no start time', () => {
-        const view = presentPicks({
+    it('renders 40 mixed picks with 2 TBA starts on load and after Retry', async () => {
+        const picks = [];
+        const matches = [];
+        for (let i = 0; i < 40; i += 1) {
+            const kind = i % 4;
+            picks.push(mineRow({
+                matchKey: `p-${i}`,
+                result: kind === 0 || kind === 1 ? 'pending' : kind === 2 ? 'correct' : 'void',
+                lockedAt: kind === 1 ? 9 : null,
+                voidReason: kind === 3 ? 'cancelled' : null,
+                counts: kind === 2 ? true : undefined,
+            }));
+            if (kind === 0) {
+                const match = openMatch(`p-${i}`);
+                if (i < 8) {
+                    match.startsAtUtc = '';
+                    match.locksAtUtc = '';
+                }
+                matches.push(match);
+            }
+        }
+        const ready = presentPicks({
             phase: 'ready',
-            open: [],
-            mine: [mineRow({ matchKey: 'open-1', lockedAt: null, startsAtUtc: '' })],
+            openReady: true,
+            open: matches,
+            mine: picks,
             board: [],
             errors: {},
         }, { segment: 'mine', now: NOW, timeZone: 'UTC' });
-        expect(view.mine.loadingText).toBe('Loading your picks\u2026');
-        expect(view.mine.chips.map((chip) => chip.label)).toEqual(['Open', 'Locked', 'Settled']);
+        expect(ready.mine.loadingText).toBe('');
+        expect(ready.mine.counts).toEqual({ open: 10, locked: 10, settled: 10, void: 10 });
+        expect(ready.mine.rows).toHaveLength(40);
         const host = mount();
-        renderPicks(host, { status: 'member', ...view });
-        expect(host.textContent).toContain('Loading your picks\u2026');
-        expect(host.textContent).not.toContain('You picked');
+        renderPicks(host, { status: 'member', ...ready });
+        expect(host.textContent).toContain('10 open');
+        expect(host.textContent).not.toContain('Loading your picks');
+
+        let openCalls = 0;
+        const first = await reloadMineAndOpen({
+            fetch: async (url) => {
+                if (url === '/api/picks/open') {
+                    openCalls += 1;
+                    if (openCalls === 1) return new Response('nope', { status: 500 });
+                    return new Response(JSON.stringify({ ok: true, data: { matches } }), { status: 200 });
+                }
+                return new Response(JSON.stringify({ ok: true, data: { picks } }), { status: 200 });
+            },
+        });
+        expect(first.openResult.ok).toBe(false);
+        const retry = await reloadMineAndOpen({
+            fetch: async (url) => {
+                if (url === '/api/picks/open') {
+                    return new Response(JSON.stringify({ ok: true, data: { matches } }), { status: 200 });
+                }
+                return new Response(JSON.stringify({ ok: true, data: { picks } }), { status: 200 });
+            },
+        });
+        const retried = presentPicks({
+            phase: 'ready',
+            openReady: true,
+            open: readOpenPayload(retry.openResult.data),
+            mine: readMinePayload(retry.mineResult.data),
+            board: [],
+            errors: {},
+        }, { segment: 'mine', now: NOW, timeZone: 'UTC' });
+        expect(retried.mine.counts).toEqual(ready.mine.counts);
+        expect(retried.mine.rows).toHaveLength(40);
+        expect(retried.mine.loadingText).toBe('');
     });
 
-    it('focuses the chosen open card after Change, including the last of 40 picks', () => {
+    it('focuses the chosen open card after Change, including the last of 40 picks', async () => {
         const host = mount();
         const cards = [];
+        host.querySelectorAll = (selector) => (selector === 'article' ? cards : []);
+        const frames = [];
+        const previousRaf = globalThis.requestAnimationFrame;
+        globalThis.requestAnimationFrame = (cb) => {
+            frames.push(cb);
+            return frames.length;
+        };
+        const pending = focusMineCard(host, 'p-39');
+        expect(cards).toHaveLength(0);
         for (let i = 0; i < 40; i += 1) {
             const card = createElement('article');
             card.dataset = { matchKey: `p-${i}` };
             card.scrollIntoView = function scrollIntoView(opts) { this.scrolled = opts; };
-            card.focus = function focus() { this.focused = true; };
+            card.focus = function focus(opts) { this.focused = true; this.focusOpts = opts; };
             cards.push(card);
         }
-        host.querySelectorAll = (selector) => (selector === 'article' ? cards : []);
-        const focused = focusMineCard(host, 'p-39');
+        frames.splice(0).forEach((cb) => cb());
+        frames.splice(0).forEach((cb) => cb());
+        const focused = await pending;
+        globalThis.requestAnimationFrame = previousRaf;
         expect(focused.dataset.matchKey).toBe('p-39');
         expect(focused.focused).toBe(true);
+        expect(focused.focusOpts).toEqual({ preventScroll: true });
         expect(focused.scrolled).toEqual({ block: 'nearest', behavior: 'smooth' });
+        expect(cards[0].scrolled).toBeUndefined();
         const sprint = readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8');
         expect(sprint).toMatch(/reloadMineAndOpen/);
         expect(sprint).toMatch(/s1MineHeading/);
+        expect(sprint).toMatch(/focusMineCard/);
+        expect(sprint).toMatch(/preserveScroll && !cardKey/);
         const css = readFileSync(new URL('./shell/sprint1.css', import.meta.url), 'utf8');
-        expect(css).toMatch(/\.s1-mine-change\s*\{[^}]*color:\s*var\(--accent-strong\)/);
+        const tokens = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+        expect(css).toMatch(/\.s1-mine-change\s*\{[^}]*color:\s*var\(--accent\)/);
+        expect(css).not.toMatch(/\.s1-mine-change\s*\{[^}]*--accent-strong/);
         expect(css).toMatch(/\.s1-mine-change\s*\{[^}]*text-decoration:\s*underline/);
+        expect(tokens).toMatch(/--accent:\s*#c0392b/);
+        expect(tokens).toMatch(/--accent:\s*#f85149/);
+        expect(css).toMatch(/\.s1-mine-status\.is-paused\s*\{[^}]*color:\s*var\(--text-secondary\)/);
         expect(css).toMatch(/\.s1-mine-strip-wrap\.is-scrollable::after\s*\{[^}]*width:\s*16px/);
     });
 });

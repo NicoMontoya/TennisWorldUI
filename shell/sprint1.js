@@ -374,8 +374,9 @@ function go(target) {
     const y = historyApi().getScroll();
     applyNav(historyApi(), plan);
     if (plan.method !== 'back') {
-        paint().then(() => {
-            if (plan.preserveScroll) main.scrollTop = y;
+        const cardKey = pendingMineCard;
+        return paint().then(() => {
+            if (plan.preserveScroll && !cardKey) main.scrollTop = y;
         });
     }
 }
@@ -915,7 +916,10 @@ function kickPicks(account) {
             liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
             livePicks = idleBoard();
         } else if (result.state) {
-            livePicks = result.state;
+            livePicks = {
+                ...result.state,
+                loadError: result.error ? NETWORK_ERROR : (result.state.loadError || ''),
+            };
         } else {
             livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR, openReady: false };
         }
@@ -1271,8 +1275,10 @@ async function paint() {
         restoreMineChipFocus(screen, pendingMineChipFocus);
     }
     if (pendingMineCard && model.view === 'picks') {
-        focusMineCard(screen, pendingMineCard);
-        pendingMineCard = null;
+        const key = pendingMineCard;
+        focusMineCard(screen, key).then((card) => {
+            if (card && pendingMineCard === key) pendingMineCard = null;
+        });
     }
     if (pendingMineHeadingFocus && model.view === 'picks') {
         const heading = screen.querySelector('#s1MineHeading');

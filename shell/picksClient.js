@@ -114,10 +114,22 @@ export async function loadMemberPicks(deps) {
     if (results.some((result) => !result.ok)) {
         return {
             auth: '',
-            state: null,
             error: true,
             openOk: Boolean(openResult.ok),
             mineOk: Boolean(mineResult.ok),
+            state: {
+                phase: 'error',
+                loadError: '',
+                openReady: Boolean(openResult.ok),
+                open: openResult.ok ? readOpenPayload(openResult.data) : [],
+                pausedTours: openResult.ok ? readPausedTours(openResult.data) : [],
+                someHidden: openResult.ok ? readSomeHidden(openResult.data) : false,
+                mine: mineResult.ok ? readMinePayload(mineResult.data) : [],
+                mineSummary: mineResult.ok ? readMineSummary(mineResult.data) : null,
+                board: boardResult.ok ? readLeaderboardPayload(boardResult.data) : [],
+                countingPaused: boardResult.countingPaused === true,
+                errors: {},
+            },
         };
     }
     return {

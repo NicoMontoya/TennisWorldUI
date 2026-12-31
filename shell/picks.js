@@ -347,33 +347,36 @@ function startMs(value) {
     return Number.isFinite(parsed) ? parsed : NaN;
 }
 
-export function mineStartMs(row, openStarts) {
-    const own = startMs(row && (row.startsAtUtc || row.locksAtUtc));
-    if (Number.isFinite(own)) return own;
-    if (openStarts && row && openStarts.has(row.matchKey)) return startMs(openStarts.get(row.matchKey));
-    return NaN;
+function openMatchFor(row, openMatches) {
+    if (!openMatches || !row) return null;
+    if (typeof openMatches.get === 'function') return openMatches.get(row.matchKey) || null;
+    return null;
 }
 
-export function deriveMineState(row, openStarts, now) {
+function matchLockMs(match) {
+    if (!match) return NaN;
+    const lock = startMs(match.locksAtUtc);
+    if (Number.isFinite(lock)) return lock;
+    return startMs(match.startsAtUtc);
+}
+
+export function deriveMineState(row, openMatches, now) {
     if (row && MINE_STATES.has(row.state)) return row.state;
-    if (!row) return '';
+    if (!row) return 'open';
     if (row.result === 'void') return 'void';
     if (row.result === 'correct' || row.result === 'wrong') {
         return row.counts === false ? 'not_counted' : (row.result === 'correct' ? 'settled_won' : 'settled_lost');
     }
+    if (row.lockedAt != null && row.lockedAt !== '') return 'locked';
+    const match = openMatchFor(row, openMatches);
+    if (!match) return 'paused';
     const clock = Number.isFinite(now) ? now : Date.now();
-    const lockAt = startMs(row.lockedAt);
-    if (Number.isFinite(lockAt) && lockAt <= clock) return 'locked';
-    const start = mineStartMs(row, openStarts);
-    if (!Number.isFinite(start)) return '';
-    return start > clock ? 'open' : 'locked';
+    const when = matchLockMs(match);
+    if (Number.isFinite(when) && when <= clock) return 'locked';
+    return 'open';
 }
 
-export function mineRowsReady(rows, openStarts, now) {
-    return (rows || []).every((row) => Boolean(deriveMineState(row, openStarts, now)));
-}
-
-export function mineBucketCounts(rows, summary, openStarts, now) {
+export function mineBucketCounts(rows, summary, openMatches, now) {
     if (summary) {
         return {
             open: summary.open,
@@ -384,7 +387,7 @@ export function mineBucketCounts(rows, summary, openStarts, now) {
     }
     const counts = { open: 0, locked: 0, settled: 0, void: 0 };
     (rows || []).forEach((row) => {
-        const bucket = bucketForState(deriveMineState(row, openStarts, now));
+        const bucket = bucketForState(deriveMineState(row, openMatches, now));
         if (bucket) counts[bucket] += 1;
     });
     return counts;
@@ -547,8 +550,8 @@ function pickedName(match, playerKey) {
     return '';
 }
 
-function mineRowView(row, openStarts, now) {
-    const state = deriveMineState(row, openStarts, now);
+function mineRowView(row, openMatches, now) {
+    const state = deriveMineState(row, openMatches, now);
     const playerA = displayPlayerName(row.player1Name);
     const playerB = displayPlayerName(row.player2Name);
     const picked = row.pickedPlayerName || pickedName(row, row.pickedPlayerKey) || 'Player';
@@ -580,15 +583,16 @@ export function presentPicks(state, options = {}) {
     const loading = phase === 'idle' || phase === 'loading';
     const mineRows = Array.isArray(source.mine) ? source.mine : [];
     const tally = tallyPicks(mineRows);
-    const openStarts = new Map((Array.isArray(source.open) ? source.open : []).map((match) => [match.matchKey, match.startsAtUtc]));
+    const openByKey = new Map((Array.isArray(source.open) ? source.open : []).map((match) => [match.matchKey, match]));
     const mineFilter = mineFilterOf(options.mineFilter);
     const mineSummary = readMineSummary({ summary: source.mineSummary }) || source.mineSummary || null;
-    const matchesFailed = phase === 'error';
-    const mineReady = phase === 'ready' && (mineRowsReady(mineRows, openStarts, now) || Boolean(mineSummary));
+    const loadingNow = phase === 'idle' || phase === 'loading';
+    const matchesFailed = source.openReady === false;
+    const mineReady = !loadingNow && !matchesFailed;
     const mineCounts = mineReady
-        ? mineBucketCounts(mineRows, mineSummary && mineSummary.open != null ? mineSummary : null, openStarts, now)
+        ? mineBucketCounts(mineRows, mineSummary && mineSummary.open != null ? mineSummary : null, openByKey, now)
         : { open: 0, locked: 0, settled: 0, void: 0 };
-    const mineViews = mineReady ? mineRows.map((row) => mineRowView(row, openStarts, now)) : [];
+    const mineViews = mineReady ? mineRows.map((row) => mineRowView(row, openByKey, now)) : [];
     const visibleMine = mineFilter ? mineViews.filter((row) => row.bucket === mineFilter) : mineViews;
     const boardRows = (Array.isArray(source.board) ? source.board : []).map((row) => ({
         rank: row.rank,
@@ -670,10 +674,8 @@ export function presentPicks(state, options = {}) {
             filter: mineFilter,
             counts: mineCounts,
             ready: mineReady,
-            loadingText: phase !== 'error' && (phase !== 'ready' || !mineReady)
-                ? 'Loading your picks\u2026'
-                : '',
-            matchesError: matchesFailed ? 'Couldn\'t load matches.' : '',
+            loadingText: loadingNow ? 'Loading your picks\u2026' : '',
+            matchesError: matchesFailed && !loadingNow ? 'Couldn\'t load matches.' : '',
             chips: mineReady ? [
                 { id: 'open', label: `${mineCounts.open} open`, pressed: mineFilter === 'open' },
                 { id: 'locked', label: `${mineCounts.locked} locked`, pressed: mineFilter === 'locked' },
@@ -870,6 +872,7 @@ export function sampleBoard(now) {
     const inMinutes = (minutes) => new Date(clock + minutes * 60000).toISOString();
     return {
         phase: 'ready',
+        openReady: true,
         errors: {},
         open: readOpenPayload({
             matches: [

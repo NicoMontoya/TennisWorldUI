@@ -512,7 +512,7 @@ function renderMine(host, model) {
             change.setAttribute('data-match-key', row.matchKey || '');
             item.appendChild(change);
         } else {
-            item.appendChild(el('p', 's1-mine-status', row.label || ''));
+            item.appendChild(el('p', row.paused ? 's1-mine-status is-paused' : 's1-mine-status', row.label || ''));
         }
         list.appendChild(item);
     });
@@ -581,23 +581,38 @@ export function syncMinePin(root, frame) {
     pin.hidden = !(rect.height > 0 && off);
 }
 
-export function focusMineCard(root, matchKey) {
-    if (!root || typeof root.querySelectorAll !== 'function') return null;
-    const key = matchKey == null ? '' : String(matchKey);
-    if (!key) return null;
+function findMineCard(root, key) {
+    if (!root || typeof root.querySelectorAll !== 'function' || !key) return null;
     const cards = root.querySelectorAll('article');
     for (let i = 0; i < cards.length; i += 1) {
         const card = cards[i];
-        if (card && card.dataset && card.dataset.matchKey === key) {
-            const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-            if (typeof card.scrollIntoView === 'function') {
-                card.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
-            }
-            if (typeof card.focus === 'function') card.focus();
-            return card;
-        }
+        if (card && card.dataset && card.dataset.matchKey === key) return card;
     }
     return null;
+}
+
+function afterOpenRender() {
+    if (typeof requestAnimationFrame !== 'function') return Promise.resolve();
+    return new Promise((resolve) => {
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => resolve());
+        });
+    });
+}
+
+export async function focusMineCard(root, matchKey) {
+    const key = matchKey == null ? '' : String(matchKey);
+    if (!key) return null;
+    let card = findMineCard(root, key);
+    await afterOpenRender();
+    if (!card) card = findMineCard(root, key);
+    if (!card) return null;
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof card.scrollIntoView === 'function') {
+        card.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    }
+    if (typeof card.focus === 'function') card.focus({ preventScroll: true });
+    return card;
 }
 
 export function markMineStripOverflow(root) {
