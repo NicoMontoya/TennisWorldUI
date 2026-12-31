@@ -943,7 +943,16 @@ html[data-tw-preview="sprint1"] :focus-visible {
     overflow-x: hidden;
 }
 
-.s1-pick-card.is-locked { opacity: 0.72; }
+.s1-pick-card.is-locked .s1-pick-meta,
+.s1-pick-card.is-locked .s1-pick-free,
+.s1-pick-card.is-locked .s1-pick-no-hint {
+    color: var(--text-secondary);
+}
+
+.s1-pick-card.is-locked .s1-pick-side:not(.is-picked) {
+    border-style: dashed;
+    border-color: var(--border-strong);
+}
 
 .s1-pick-question {
     margin: 0 0 0.3rem;
@@ -1001,9 +1010,17 @@ html[data-tw-preview="sprint1"] :focus-visible {
 }
 
 .s1-pick-side.is-picked {
-    background: var(--accent);
+    background: var(--accent-strong);
     border-color: var(--accent);
     color: #fff;
+}
+
+@media (min-width: 768px) {
+    .s1-pick-sides {
+        max-width: 480px;
+        margin-left: 0;
+        margin-right: auto;
+    }
 }
 
 .s1-pick-side.is-neutral {
