@@ -1146,12 +1146,18 @@ html[data-tw-preview="sprint1"] :focus-visible {
     word-break: normal;
 }
 
+.s1-mine-heading {
+    margin: 0 0 0.45rem;
+    font-family: var(--font-sans);
+    font-size: 1rem;
+}
+
 .s1-mine-change {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    color: var(--text-secondary);
-    text-decoration: none;
+    color: var(--accent-strong);
+    text-decoration: underline;
     font-family: var(--font-sans);
     font-size: 0.82rem;
 }

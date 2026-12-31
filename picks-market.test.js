@@ -291,7 +291,7 @@ describe('Kalshi-style yes/no pick card', () => {
         expect(accountSrc).toMatch(/data\.matchKey === key && data\.side === which/);
         expect(accountSrc).not.toMatch(/querySelector\([^)]*matchKey/);
         expect(readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8')).toMatch(/restorePickFocus/);
-        expect(readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8')).toMatch(/event\.detail === 0/);
+        expect(readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8')).toMatch(/pendingPickFocus = \{/);
     });
 
     it('does not fade a locked card with opacity', () => {

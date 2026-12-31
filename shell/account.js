@@ -313,6 +313,7 @@ function renderOpen(host, model) {
 function renderMatchCard(match) {
     const card = el('article', match.locked ? 's1-pick-card is-locked' : 's1-pick-card');
     setAttrs(card, { 'data-match-key': match.matchKey });
+    card.tabIndex = -1;
     card.appendChild(el('h3', 's1-pick-question', match.question || ''));
     if (match.eventLine) card.appendChild(el('p', 's1-pick-meta', match.eventLine));
     const sides = el('div', 's1-pick-sides');
@@ -447,8 +448,7 @@ function renderMineStrip(mine) {
 
 function renderMine(host, model) {
     const mine = model.mine || {};
-    if (model.loading) return;
-    if (model.loadError) {
+    if (model.loadError && !mine.matchesError && !model.loading) {
         host.appendChild(el('p', 's1-error', model.loadError));
         const retry = el('button', 's1-secondary s1-hit', PICKS_COPY.retry);
         retry.type = 'button';
@@ -456,7 +456,23 @@ function renderMine(host, model) {
         host.appendChild(retry);
         return;
     }
+    const heading = el('h2', 's1-mine-heading', 'Your picks');
+    heading.id = 's1MineHeading';
+    heading.tabIndex = -1;
+    host.appendChild(heading);
     host.appendChild(renderMineStrip(mine));
+    if (mine.matchesError) {
+        host.appendChild(el('p', 's1-error', mine.matchesError));
+        const retry = el('button', 's1-secondary s1-hit', PICKS_COPY.retry);
+        retry.type = 'button';
+        retry.setAttribute('data-action', 'mine-retry');
+        host.appendChild(retry);
+        return;
+    }
+    if (mine.loadingText) {
+        host.appendChild(el('p', 's1-empty', mine.loadingText));
+        return;
+    }
     if (mine.pauseNotice) {
         const pause = el('p', 's1-note', mine.pauseNotice);
         pause.setAttribute('role', 'status');
@@ -486,7 +502,6 @@ function renderMine(host, model) {
         const main = el('div', 's1-mine-main');
         main.appendChild(el('p', 's1-mine-question', row.question || row.names || ''));
         if (row.line) main.appendChild(el('p', 's1-mine-line', row.line));
-        if (row.paused) main.appendChild(el('p', 's1-note', PICKS_COPY.matchPaused));
         item.appendChild(main);
         if (row.change) {
             const change = el('a', 's1-mine-change', 'Change');
@@ -564,6 +579,37 @@ export function syncMinePin(root, frame) {
     const inset = Number(frame.insetBottom) || 0;
     const off = rect.top < frame.top || rect.bottom > frame.bottom - inset;
     pin.hidden = !(rect.height > 0 && off);
+}
+
+export function focusMineCard(root, matchKey) {
+    if (!root || typeof root.querySelectorAll !== 'function') return null;
+    const key = matchKey == null ? '' : String(matchKey);
+    if (!key) return null;
+    const cards = root.querySelectorAll('article');
+    for (let i = 0; i < cards.length; i += 1) {
+        const card = cards[i];
+        if (card && card.dataset && card.dataset.matchKey === key) {
+            const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (typeof card.scrollIntoView === 'function') {
+                card.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+            }
+            if (typeof card.focus === 'function') card.focus();
+            return card;
+        }
+    }
+    return null;
+}
+
+export function markMineStripOverflow(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    const wraps = root.querySelectorAll('.s1-mine-strip-wrap');
+    for (let i = 0; i < wraps.length; i += 1) {
+        const wrap = wraps[i];
+        const strip = wrap.querySelector ? wrap.querySelector('.s1-mine-strip') : null;
+        if (!strip) continue;
+        const overflow = strip.scrollWidth > strip.clientWidth + 1;
+        wrap.classList.toggle('is-scrollable', overflow);
+    }
 }
 
 export function restorePickFocus(root, matchKey, side) {

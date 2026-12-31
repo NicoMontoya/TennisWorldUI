@@ -95,6 +95,13 @@ function authOf(results) {
     return '';
 }
 
+export async function reloadMineAndOpen(deps) {
+    const [openResult, mineResult] = await Promise.all([loadOpen(deps), loadMine(deps)]);
+    const auth = authOf([openResult, mineResult]);
+    if (auth) return { auth, openResult, mineResult };
+    return { auth: '', openResult, mineResult };
+}
+
 export async function loadMemberPicks(deps) {
     const [openResult, mineResult, boardResult] = await Promise.all([
         loadOpen(deps),
@@ -104,11 +111,20 @@ export async function loadMemberPicks(deps) {
     const results = [openResult, mineResult, boardResult];
     const auth = authOf(results);
     if (auth) return { auth, state: null };
-    if (results.some((result) => !result.ok)) return { auth: '', state: null, error: true };
+    if (results.some((result) => !result.ok)) {
+        return {
+            auth: '',
+            state: null,
+            error: true,
+            openOk: Boolean(openResult.ok),
+            mineOk: Boolean(mineResult.ok),
+        };
+    }
     return {
         auth: '',
         state: {
             phase: 'ready',
+            openReady: true,
             open: readOpenPayload(openResult.data),
             pausedTours: readPausedTours(openResult.data),
             someHidden: readSomeHidden(openResult.data),

@@ -15,7 +15,7 @@ import { buildMatchRow, chipModifier } from './matchRow.js';
 import { applyNav, planClick } from './navPlan.js';
 import { sampleFixturesAllowed } from './previewGate.js';
 import { hrefFor, parseLocation, resolveLegacyEntity, safeId } from './router.js';
-import { renderMe, renderPicks, restoreMineChipFocus, restorePickFocus, syncMinePin } from './account.js';
+import { focusMineCard, markMineStripOverflow, renderMe, renderPicks, restoreMineChipFocus, restorePickFocus, syncMinePin } from './account.js';
 import {
     actionFromSave,
     emptyBoardState,
@@ -24,10 +24,13 @@ import {
     presentPicks,
     readMinePayload,
     readMineSummary,
+    readOpenPayload,
+    readPausedTours,
+    readSomeHidden,
     reducePicks,
     sampleBoard,
 } from './picks.js';
-import { loadMemberPicks, loadMine, savePick } from './picksClient.js';
+import { loadMemberPicks, reloadMineAndOpen, savePick } from './picksClient.js';
 import { loadMatchup } from './matchupClient.js';
 import {
     presentError,
@@ -77,6 +80,7 @@ let picksSignedOutAfterSave = false;
 let pendingPickFocus = null;
 let pendingMineChipFocus = null;
 let pendingMineCard = null;
+let pendingMineHeadingFocus = false;
 let samplePicksState = null;
 let lockTimer = null;
 let matchupToken = 0;
@@ -852,33 +856,48 @@ function renderMeScreen(host, account, route) {
 function retryMine() {
     const account = accountFor(gateOpen(), currentRoute());
     if (account.status !== 'member' || account.sampleSession || !shouldFetchPicks(account)) {
-        livePicks = { ...boardState(account, currentRoute()), phase: 'ready' };
+        livePicks = { ...boardState(account, currentRoute()), phase: 'ready', openReady: true };
+        pendingMineHeadingFocus = true;
         paint();
         return;
     }
-    loadMine().then((result) => {
+    livePicks = { ...livePicks, phase: 'loading', loadError: '' };
+    paint();
+    reloadMineAndOpen().then((result) => {
         if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
-        if (result.auth === 'signed-out' || result.status === 401) {
+        if (result.auth === 'signed-out') {
             liveAccount = blankAccount('signed-out');
             livePicks = idleBoard();
-        } else if (result.status === 403) {
+        } else if (result.auth === 'guest') {
             liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
             livePicks = idleBoard();
-        } else if (result.ok) {
+        } else if (result.openResult && result.openResult.ok && result.mineResult && result.mineResult.ok) {
             livePicks = {
                 ...livePicks,
                 phase: 'ready',
                 loadError: '',
-                mine: readMinePayload(result.data),
-                mineSummary: readMineSummary(result.data),
+                openReady: true,
+                open: readOpenPayload(result.openResult.data),
+                pausedTours: readPausedTours(result.openResult.data),
+                someHidden: readSomeHidden(result.openResult.data),
+                mine: readMinePayload(result.mineResult.data),
+                mineSummary: readMineSummary(result.mineResult.data),
             };
+            pendingMineHeadingFocus = true;
         } else {
-            livePicks = { ...livePicks, phase: 'error', loadError: NETWORK_ERROR };
+            livePicks = {
+                ...livePicks,
+                phase: 'error',
+                loadError: NETWORK_ERROR,
+                openReady: Boolean(result.openResult && result.openResult.ok),
+                mine: result.mineResult && result.mineResult.ok ? readMinePayload(result.mineResult.data) : [],
+                mineSummary: result.mineResult && result.mineResult.ok ? readMineSummary(result.mineResult.data) : null,
+            };
         }
         paint();
     }).catch(() => {
         if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
-        livePicks = { ...livePicks, phase: 'error', loadError: NETWORK_ERROR };
+        livePicks = { ...livePicks, phase: 'error', loadError: NETWORK_ERROR, openReady: false, mine: [], mineSummary: null };
         paint();
     });
 }
@@ -898,12 +917,12 @@ function kickPicks(account) {
         } else if (result.state) {
             livePicks = result.state;
         } else {
-            livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR };
+            livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR, openReady: false };
         }
         paint();
     }).catch(() => {
         if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
-        livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR };
+        livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR, openReady: false };
         paint();
     });
 }
@@ -1252,15 +1271,15 @@ async function paint() {
         restoreMineChipFocus(screen, pendingMineChipFocus);
     }
     if (pendingMineCard && model.view === 'picks') {
-        const cards = screen.querySelectorAll('[data-match-key]');
-        for (let i = 0; i < cards.length; i += 1) {
-            if (cards[i].dataset && cards[i].dataset.matchKey === pendingMineCard) {
-                cards[i].scrollIntoView({ block: 'nearest' });
-                break;
-            }
-        }
+        focusMineCard(screen, pendingMineCard);
         pendingMineCard = null;
     }
+    if (pendingMineHeadingFocus && model.view === 'picks') {
+        const heading = screen.querySelector('#s1MineHeading');
+        if (heading && typeof heading.focus === 'function') heading.focus();
+        pendingMineHeadingFocus = false;
+    }
+    if (model.view === 'picks') markMineStripOverflow(screen);
     if (model.view === 'tournament' && model.tournament && !model.tournament.missing && model.tournament.tab === 'draw') {
         mountDraw(model);
     }
@@ -1453,14 +1472,10 @@ function onClick(event) {
             return;
         }
         if (action === 'pick') {
-            if (event.detail === 0) {
-                pendingPickFocus = {
-                    matchKey: actionNode.dataset.matchKey,
-                    side: actionNode.dataset.side,
-                };
-            } else {
-                pendingPickFocus = null;
-            }
+            pendingPickFocus = {
+                matchKey: actionNode.dataset.matchKey,
+                side: actionNode.dataset.side,
+            };
             submitPick(actionNode.dataset.matchKey, actionNode.dataset.playerKey);
             return;
         }
