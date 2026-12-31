@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { renderPicks, restorePickFocus } from './shell/account.js';
+import { renderPicks, restoreConfidenceFocus, restorePickFocus } from './shell/account.js';
 import {
     CONFIDENCE_MAX,
     CONFIDENCE_MIN,
@@ -188,6 +188,10 @@ describe('Kalshi-style yes/no pick card', () => {
 
         const set = render(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence: 91 })]));
         expect(set.host.textContent).toContain('91% sure Carlos Alcaraz wins');
+        const valueLine = walk(set.host).find((node) => node.className === 's1-pick-confidence-text');
+        expect(valueLine).toBeTruthy();
+        expect(valueLine.getAttribute('aria-live')).toBe('polite');
+        expect(valueLine.textContent).toBe('91% sure Carlos Alcaraz wins');
         const minus = walk(set.host).find((node) => node.getAttribute && node.getAttribute('aria-label') === 'Less sure');
         const plus = walk(set.host).find((node) => node.getAttribute && node.getAttribute('aria-label') === 'More sure');
         const clear = walk(set.host).find((node) => node.getAttribute && node.getAttribute('aria-label') === 'Clear confidence');
@@ -416,6 +420,57 @@ describe('Kalshi-style yes/no pick card', () => {
         expect(readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8')).toMatch(/event\.detail === 0/);
     });
 
+    it('announces confidence steps and focuses the stepper after a chip tap', () => {
+        const set = render(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence: 70 })]));
+        const valueLine = walk(set.host).find((node) => node.className === 's1-pick-confidence-text');
+        expect(valueLine.getAttribute('aria-live')).toBe('polite');
+        expect(valueLine.textContent).toBe('70% sure Carlos Alcaraz wins');
+
+        const stepped = render(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence: 71 })]));
+        const steppedLine = walk(stepped.host).find((node) => node.className === 's1-pick-confidence-text');
+        expect(steppedLine.getAttribute('aria-live')).toBe('polite');
+        expect(steppedLine.textContent).toBe('71% sure Carlos Alcaraz wins');
+
+        function focusHost(confidence) {
+            const view = presentPicks(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence })]), {
+                segment: 'open',
+                now: NOW,
+                timeZone: 'UTC',
+            });
+            const host = mount();
+            renderPicks(host, { status: 'member', ...view });
+            const buttons = walk(host).filter((node) => node.tagName === 'BUTTON' && node.getAttribute('data-match-key') === 'm1');
+            buttons.forEach((button) => {
+                button.dataset = {
+                    matchKey: button.getAttribute('data-match-key'),
+                    action: button.getAttribute('data-action'),
+                };
+                button.focus = function focus() { this.focused = true; };
+            });
+            host.querySelectorAll = (selector) => (selector === 'button' ? buttons : []);
+            return { host, buttons };
+        }
+
+        const afterChip = focusHost(70);
+        const plus = restoreConfidenceFocus(afterChip.host, 'm1', 'plus');
+        expect(plus).toBe(afterChip.buttons.find((button) => button.getAttribute('aria-label') === 'More sure'));
+        expect(plus.focused).toBe(true);
+        expect(afterChip.buttons.find((button) => button.getAttribute('aria-label') === 'Less sure').focused).toBeUndefined();
+
+        const atMax = focusHost(99);
+        const minus = restoreConfidenceFocus(atMax.host, 'm1', 'minus');
+        expect(minus).toBe(atMax.buttons.find((button) => button.getAttribute('aria-label') === 'Less sure'));
+        expect(minus.focused).toBe(true);
+        expect(atMax.buttons.find((button) => button.getAttribute('aria-label') === 'More sure').disabled).toBe(true);
+
+        const sprint = readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8');
+        expect(sprint).toMatch(/action === 'confidence-chip'/);
+        expect(sprint).toMatch(/target: value === 99 \? 'minus' : 'plus'/);
+        expect(sprint).toMatch(/restoreConfidenceFocus/);
+        expect(readFileSync(new URL('./shell/account.js', import.meta.url), 'utf8')).toMatch(/aria-live/);
+        expect(readFileSync(new URL('./shell/account.js', import.meta.url), 'utf8')).not.toMatch(/querySelector\([^)]*matchKey/);
+    });
+
     it('does not fade a locked card with opacity', () => {
         const css = readFileSync(new URL('./shell/sprint1.css', import.meta.url), 'utf8');
         expect(css).not.toMatch(/\.s1-pick-card\.is-locked\s*\{[^}]*opacity/);
@@ -425,8 +480,10 @@ describe('Kalshi-style yes/no pick card', () => {
         expect(css).toMatch(/\.s1-pick-chip[\s\S]*border:\s*1px solid var\(--border-control\)/);
         expect(css).toMatch(/\.s1-pick-step[\s\S]*min-height:\s*44px/);
         const tokens = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
-        expect(tokens).toMatch(/--border-control:\s*#c4c4be/);
-        expect(tokens).toMatch(/--border-control:\s*#30363d/);
+        expect(tokens).toMatch(/--border-control:\s*#8a8a84/);
+        expect(tokens).toMatch(/--border-control:\s*#6e7681/);
+        expect(tokens).toMatch(/--border-strong:\s*#c4c4be/);
+        expect(tokens).toMatch(/--border-strong:\s*#30363d/);
         expect(tokens).toMatch(/--accent-strong:\s*#c0392b/);
         expect(tokens).toMatch(/--accent-strong:\s*#c93a31/);
         expect(tokens).toMatch(/--accent:\s*#c0392b/);

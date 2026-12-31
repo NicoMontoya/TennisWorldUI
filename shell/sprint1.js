@@ -15,7 +15,7 @@ import { buildMatchRow, chipModifier } from './matchRow.js';
 import { applyNav, planClick } from './navPlan.js';
 import { sampleFixturesAllowed } from './previewGate.js';
 import { hrefFor, parseLocation, resolveLegacyEntity, safeId } from './router.js';
-import { renderMe, renderPicks, restorePickFocus, syncMinePin } from './account.js';
+import { renderMe, renderPicks, restoreConfidenceFocus, restorePickFocus, syncMinePin } from './account.js';
 import {
     CONFIDENCE_SAVE_MS,
     actionFromSave,
@@ -76,6 +76,7 @@ let cooldownTimer = null;
 let livePicks = idleBoard();
 let picksSignedOutAfterSave = false;
 let pendingPickFocus = null;
+let pendingConfidenceFocus = null;
 let samplePicksState = null;
 let lockTimer = null;
 let confidenceSaveTimer = null;
@@ -1280,6 +1281,10 @@ async function paint() {
     if (pendingPickFocus && model.view === 'picks') {
         restorePickFocus(screen, pendingPickFocus.matchKey, pendingPickFocus.side);
     }
+    if (pendingConfidenceFocus && model.view === 'picks') {
+        restoreConfidenceFocus(screen, pendingConfidenceFocus.matchKey, pendingConfidenceFocus.target);
+        pendingConfidenceFocus = null;
+    }
     if (model.view === 'tournament' && model.tournament && !model.tournament.missing && model.tournament.tab === 'draw') {
         mountDraw(model);
     }
@@ -1468,6 +1473,11 @@ function onClick(event) {
             return;
         }
         if (action === 'confidence-chip') {
+            const value = clampConfidence(Number(actionNode.dataset.confidence));
+            pendingConfidenceFocus = {
+                matchKey: actionNode.dataset.matchKey,
+                target: value === 99 ? 'minus' : 'plus',
+            };
             submitConfidence(actionNode.dataset.matchKey, Number(actionNode.dataset.confidence), false);
             return;
         }

@@ -392,7 +392,9 @@ function renderConfidence(card, match) {
         });
         box.appendChild(chips);
     } else if (view.kind === 'set') {
-        box.appendChild(el('p', 's1-pick-confidence-text', view.text || ''));
+        const valueLine = el('p', 's1-pick-confidence-text', view.text || '');
+        valueLine.setAttribute('aria-live', 'polite');
+        box.appendChild(valueLine);
         const stepper = el('div', 's1-pick-confidence-step');
         const minus = el('button', 's1-pick-step s1-hit', '\u2212');
         minus.type = 'button';
@@ -551,6 +553,24 @@ export function syncMinePin(root, frame) {
     const inset = Number(frame.insetBottom) || 0;
     const off = rect.top < frame.top || rect.bottom > frame.bottom - inset;
     pin.hidden = !(rect.height > 0 && off);
+}
+
+export function restoreConfidenceFocus(root, matchKey, target) {
+    if (!root || typeof root.querySelectorAll !== 'function') return null;
+    const key = matchKey == null ? '' : String(matchKey);
+    const which = target === 'minus' ? 'minus' : target === 'plus' ? 'plus' : '';
+    if (!key || !which) return null;
+    const label = which === 'minus' ? 'Less sure' : 'More sure';
+    const buttons = root.querySelectorAll('button');
+    for (let i = 0; i < buttons.length; i += 1) {
+        const btn = buttons[i];
+        const data = btn && btn.dataset ? btn.dataset : {};
+        if (data.matchKey === key && btn.getAttribute && btn.getAttribute('aria-label') === label) {
+            if (typeof btn.focus === 'function') btn.focus();
+            return btn;
+        }
+    }
+    return null;
 }
 
 export function restorePickFocus(root, matchKey, side) {
