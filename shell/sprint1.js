@@ -15,17 +15,22 @@ import { buildMatchRow, chipModifier } from './matchRow.js';
 import { applyNav, planClick } from './navPlan.js';
 import { sampleFixturesAllowed } from './previewGate.js';
 import { hrefFor, parseLocation, resolveLegacyEntity, safeId } from './router.js';
-import { renderMe, renderPicks, restorePickFocus, syncMinePin } from './account.js';
+import { focusMineCard, markMineStripOverflow, renderMe, renderPicks, restoreMineChipFocus, restorePickFocus, syncMinePin } from './account.js';
 import {
     actionFromSave,
     emptyBoardState,
     idleBoard,
     nextPickEvent,
     presentPicks,
+    readMinePayload,
+    readMineSummary,
+    readOpenPayload,
+    readPausedTours,
+    readSomeHidden,
     reducePicks,
     sampleBoard,
 } from './picks.js';
-import { loadMemberPicks, savePick } from './picksClient.js';
+import { loadMemberPicks, reloadMineAndOpen, savePick } from './picksClient.js';
 import { loadMatchup } from './matchupClient.js';
 import {
     presentError,
@@ -73,6 +78,9 @@ let cooldownTimer = null;
 let livePicks = idleBoard();
 let picksSignedOutAfterSave = false;
 let pendingPickFocus = null;
+let pendingMineChipFocus = null;
+let pendingMineCard = null;
+let pendingMineHeadingFocus = false;
 let samplePicksState = null;
 let lockTimer = null;
 let matchupToken = 0;
@@ -366,8 +374,9 @@ function go(target) {
     const y = historyApi().getScroll();
     applyNav(historyApi(), plan);
     if (plan.method !== 'back') {
-        paint().then(() => {
-            if (plan.preserveScroll) main.scrollTop = y;
+        const cardKey = pendingMineCard;
+        return paint().then(() => {
+            if (plan.preserveScroll && !cardKey) main.scrollTop = y;
         });
     }
 }
@@ -823,6 +832,7 @@ function storeBoard(account, next) {
 function picksView(account, route, data) {
     return presentPicks(boardState(account, route), {
         segment: route.board,
+        mineFilter: route.mineFilter,
         now: Date.now(),
         timeZone: zone(),
         nextEvent: data ? nextPickEvent(data.tournaments, data.now || Date.now(), zone()) : null,
@@ -844,6 +854,55 @@ function renderMeScreen(host, account, route) {
     renderMe(host, { ...meScreen(account), record }, accountActions());
 }
 
+function retryMine() {
+    const account = accountFor(gateOpen(), currentRoute());
+    if (account.status !== 'member' || account.sampleSession || !shouldFetchPicks(account)) {
+        livePicks = { ...boardState(account, currentRoute()), phase: 'ready', openReady: true };
+        pendingMineHeadingFocus = true;
+        paint();
+        return;
+    }
+    livePicks = { ...livePicks, phase: 'loading', loadError: '' };
+    paint();
+    reloadMineAndOpen().then((result) => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
+        if (result.auth === 'signed-out') {
+            liveAccount = blankAccount('signed-out');
+            livePicks = idleBoard();
+        } else if (result.auth === 'guest') {
+            liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
+            livePicks = idleBoard();
+        } else if (result.openResult && result.openResult.ok && result.mineResult && result.mineResult.ok) {
+            livePicks = {
+                ...livePicks,
+                phase: 'ready',
+                loadError: '',
+                openReady: true,
+                open: readOpenPayload(result.openResult.data),
+                pausedTours: readPausedTours(result.openResult.data),
+                someHidden: readSomeHidden(result.openResult.data),
+                mine: readMinePayload(result.mineResult.data),
+                mineSummary: readMineSummary(result.mineResult.data),
+            };
+            pendingMineHeadingFocus = true;
+        } else {
+            livePicks = {
+                ...livePicks,
+                phase: 'error',
+                loadError: NETWORK_ERROR,
+                openReady: Boolean(result.openResult && result.openResult.ok),
+                mine: result.mineResult && result.mineResult.ok ? readMinePayload(result.mineResult.data) : [],
+                mineSummary: result.mineResult && result.mineResult.ok ? readMineSummary(result.mineResult.data) : null,
+            };
+        }
+        paint();
+    }).catch(() => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
+        livePicks = { ...livePicks, phase: 'error', loadError: NETWORK_ERROR, openReady: false, mine: [], mineSummary: null };
+        paint();
+    });
+}
+
 function kickPicks(account) {
     if (!shouldFetchPicks(account)) return;
     if (livePicks.phase === 'loading' || livePicks.phase === 'ready' || livePicks.phase === 'error') return;
@@ -857,14 +916,17 @@ function kickPicks(account) {
             liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
             livePicks = idleBoard();
         } else if (result.state) {
-            livePicks = result.state;
+            livePicks = {
+                ...result.state,
+                loadError: result.error ? NETWORK_ERROR : (result.state.loadError || ''),
+            };
         } else {
-            livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR };
+            livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR, openReady: false };
         }
         paint();
     }).catch(() => {
         if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
-        livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR };
+        livePicks = { ...idleBoard(), phase: 'error', loadError: NETWORK_ERROR, openReady: false };
         paint();
     });
 }
@@ -1209,6 +1271,21 @@ async function paint() {
     if (pendingPickFocus && model.view === 'picks') {
         restorePickFocus(screen, pendingPickFocus.matchKey, pendingPickFocus.side);
     }
+    if (pendingMineChipFocus && model.view === 'picks') {
+        restoreMineChipFocus(screen, pendingMineChipFocus);
+    }
+    if (pendingMineCard && model.view === 'picks') {
+        const key = pendingMineCard;
+        focusMineCard(screen, key).then((card) => {
+            if (card && pendingMineCard === key) pendingMineCard = null;
+        });
+    }
+    if (pendingMineHeadingFocus && model.view === 'picks') {
+        const heading = screen.querySelector('#s1MineHeading');
+        if (heading && typeof heading.focus === 'function') heading.focus();
+        pendingMineHeadingFocus = false;
+    }
+    if (model.view === 'picks') markMineStripOverflow(screen);
     if (model.view === 'tournament' && model.tournament && !model.tournament.missing && model.tournament.tab === 'draw') {
         mountDraw(model);
     }
@@ -1380,19 +1457,31 @@ function onClick(event) {
         if (action === 'board') {
             const board = actionNode.dataset.board;
             if (board === 'open' || board === 'mine' || board === 'leaders') {
-                go({ kind: 'filter', patch: { board } });
+                go({ kind: 'filter', patch: { board, mineFilter: board === 'mine' ? (route.mineFilter || '') : '' } });
             }
             return;
         }
+        if (action === 'mine-filter') {
+            const next = actionNode.dataset.mineFilter;
+            const current = route.mineFilter || '';
+            pendingMineChipFocus = next;
+            go({ kind: 'filter', patch: { board: 'mine', mineFilter: current === next ? '' : next } });
+            return;
+        }
+        if (action === 'mine-change') {
+            pendingMineCard = actionNode.dataset.matchKey || '';
+            go({ kind: 'filter', patch: { board: 'open', mineFilter: '' } });
+            return;
+        }
+        if (action === 'mine-retry') {
+            retryMine();
+            return;
+        }
         if (action === 'pick') {
-            if (event.detail === 0) {
-                pendingPickFocus = {
-                    matchKey: actionNode.dataset.matchKey,
-                    side: actionNode.dataset.side,
-                };
-            } else {
-                pendingPickFocus = null;
-            }
+            pendingPickFocus = {
+                matchKey: actionNode.dataset.matchKey,
+                side: actionNode.dataset.side,
+            };
             submitPick(actionNode.dataset.matchKey, actionNode.dataset.playerKey);
             return;
         }

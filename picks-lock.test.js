@@ -207,8 +207,7 @@ describe('old API payloads keep today\'s picks screens', () => {
             board: [],
             errors: {},
         }, { segment: 'mine', now: NOW, timeZone: 'UTC' });
-        expect(view.mine.rows[0].label).toBe('Correct');
-        expect(view.mine.rows[0].extra).toBe('+1');
+        expect(view.mine.rows[0].label).toBe('Correct +1');
         expect(view.mine.rows[1].label).toBe('Wrong');
     });
 });
@@ -337,12 +336,12 @@ describe('new API pause, counts, and save codes', () => {
         expect(view.mine.rows[0].label).toBe('Correct \u00b7 Not counted');
         expect(view.mine.rows[0].extra).toBe('');
         expect(view.mine.rows[1].label).toBe('Wrong \u00b7 Not counted');
-        expect(view.mine.rows[2].label).toBe('Correct');
-        expect(view.mine.rows[2].extra).toBe('+1');
+        expect(view.mine.rows[2].label).toBe('Correct +1');
         expect(host.textContent).toContain('Correct \u00b7 Not counted');
         expect(host.textContent).toContain('Wrong \u00b7 Not counted');
+        expect(host.textContent).toContain('Correct +1');
         const extras = walk(host).filter((node) => node.className === 's1-mine-extra').map((node) => node.textContent);
-        expect(extras).toEqual([' +1']);
+        expect(extras).toEqual([]);
         expect(view.mine.record).toBe('2\u20131');
         expect(view.mine.points).toBe('1 pt');
         expect(view.meLine).toBe('2\u20131 \u00b7 1 pt');

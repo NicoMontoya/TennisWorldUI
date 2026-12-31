@@ -1,7 +1,7 @@
 // Same-origin JSON for member picks. Credentials travel as the session cookie.
 // The body of a save is matchKey, playerKey, and tour.
 
-import { readLeaderboardPayload, readMinePayload, readOpenPayload, readPausedTours, readSomeHidden } from './picks.js';
+import { readLeaderboardPayload, readMinePayload, readMineSummary, readOpenPayload, readPausedTours, readSomeHidden } from './picks.js';
 
 export function pickRequestBody(matchKey, playerKey, tour) {
     return {
@@ -95,6 +95,13 @@ function authOf(results) {
     return '';
 }
 
+export async function reloadMineAndOpen(deps) {
+    const [openResult, mineResult] = await Promise.all([loadOpen(deps), loadMine(deps)]);
+    const auth = authOf([openResult, mineResult]);
+    if (auth) return { auth, openResult, mineResult };
+    return { auth: '', openResult, mineResult };
+}
+
 export async function loadMemberPicks(deps) {
     const [openResult, mineResult, boardResult] = await Promise.all([
         loadOpen(deps),
@@ -104,15 +111,37 @@ export async function loadMemberPicks(deps) {
     const results = [openResult, mineResult, boardResult];
     const auth = authOf(results);
     if (auth) return { auth, state: null };
-    if (results.some((result) => !result.ok)) return { auth: '', state: null, error: true };
+    if (results.some((result) => !result.ok)) {
+        return {
+            auth: '',
+            error: true,
+            openOk: Boolean(openResult.ok),
+            mineOk: Boolean(mineResult.ok),
+            state: {
+                phase: 'error',
+                loadError: '',
+                openReady: Boolean(openResult.ok),
+                open: openResult.ok ? readOpenPayload(openResult.data) : [],
+                pausedTours: openResult.ok ? readPausedTours(openResult.data) : [],
+                someHidden: openResult.ok ? readSomeHidden(openResult.data) : false,
+                mine: mineResult.ok ? readMinePayload(mineResult.data) : [],
+                mineSummary: mineResult.ok ? readMineSummary(mineResult.data) : null,
+                board: boardResult.ok ? readLeaderboardPayload(boardResult.data) : [],
+                countingPaused: boardResult.countingPaused === true,
+                errors: {},
+            },
+        };
+    }
     return {
         auth: '',
         state: {
             phase: 'ready',
+            openReady: true,
             open: readOpenPayload(openResult.data),
             pausedTours: readPausedTours(openResult.data),
             someHidden: readSomeHidden(openResult.data),
             mine: readMinePayload(mineResult.data),
+            mineSummary: readMineSummary(mineResult.data),
             board: readLeaderboardPayload(boardResult.data),
             countingPaused: boardResult.countingPaused === true,
             errors: {},

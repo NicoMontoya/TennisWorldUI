@@ -163,7 +163,13 @@ export function parseLocation(pathname, search) {
     const month = /^\d{4}-\d{2}$/.test(params.get('month') || '') ? params.get('month') : null;
     const state = STATES.has(params.get('state')) ? params.get('state') : 'ready';
     const session = params.get('session') === 'sample' ? 'sample' : null;
-    const board = BOARDS.has(params.get('board')) ? params.get('board') : 'open';
+    const picksTab = params.get('tab');
+    const board = view === 'picks' && (picksTab === 'mine' || picksTab === 'leaders' || picksTab === 'open')
+        ? picksTab
+        : (BOARDS.has(params.get('board')) ? params.get('board') : 'open');
+    const mineFilter = view === 'picks' && board === 'mine' && (params.get('f') === 'open' || params.get('f') === 'locked' || params.get('f') === 'settled' || params.get('f') === 'void')
+        ? params.get('f')
+        : '';
     // Legacy /p/{digits} and /t/{digits} wait for loaded data before a tour
     // is chosen. Do not default those links to ATP.
     const tour = tourFromPath || (legacyEntity ? null : (parseTour(params.get('tour')) || 'ATP'));
@@ -180,6 +186,7 @@ export function parseLocation(pathname, search) {
         state,
         session,
         board,
+        mineFilter,
         picksEmpty: params.get('picks') === 'empty',
         sample: params.get('sample') === '1',
         fileMode,
@@ -203,12 +210,17 @@ export function hrefFor(route, currentPath) {
     if (route.tour && route.tour !== 'ATP' && (fileMode || !entityView)) params.set('tour', route.tour);
     if (route.segment) params.set('segment', route.segment);
     if (route.month) params.set('month', route.month);
-    if (route.tab && route.tab !== 'matches') params.set('tab', route.tab);
+    if (route.view !== 'picks' && route.tab && route.tab !== 'matches') params.set('tab', route.tab);
     if (route.round && route.round !== 'all') params.set('round', route.round);
     if (route.matchId) params.set('match', route.matchId);
     if (route.state && route.state !== 'ready') params.set('state', route.state);
     if (route.session === 'sample') params.set('session', 'sample');
-    if (route.view === 'picks' && route.board && route.board !== 'open') params.set('board', route.board);
+    if (route.view === 'picks' && route.board === 'mine') {
+        params.set('tab', 'mine');
+        if (route.mineFilter === 'open' || route.mineFilter === 'locked' || route.mineFilter === 'settled' || route.mineFilter === 'void') {
+            params.set('f', route.mineFilter);
+        }
+    } else if (route.view === 'picks' && route.board && route.board !== 'open') params.set('board', route.board);
     if (route.picksEmpty) params.set('picks', 'empty');
     if (route.view === 'matchup' && route.surface && route.surface !== 'all') params.set('surface', route.surface);
     if (route.view === 'matchup' && route.span && route.span !== 'career') params.set('span', route.span);

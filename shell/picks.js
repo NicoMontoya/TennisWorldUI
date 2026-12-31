@@ -301,8 +301,130 @@ export function readMinePayload(data) {
             player2Key: text(row.player2Key),
             player2Name: text(row.player2Name),
             counts: row.counts === true ? true : row.counts === false ? false : null,
+            lockedAt: row.lockedAt == null || row.lockedAt === '' ? null : row.lockedAt,
+            startsAtUtc: text(row.startsAtUtc),
+            locksAtUtc: text(row.locksAtUtc),
+            state: typeof row.state === 'string' ? row.state : '',
+            provisionalResult: row.provisionalResult === 'correct' || row.provisionalResult === 'wrong' || row.provisionalResult === 'void'
+                ? row.provisionalResult
+                : '',
         };
     }).filter(Boolean);
+}
+
+const MINE_STATES = new Set([
+    'open', 'paused', 'locked', 'provisional', 'settled_won', 'settled_lost', 'not_counted', 'void',
+]);
+const MINE_FILTERS = new Set(['open', 'locked', 'settled', 'void']);
+
+export function readMineSummary(data) {
+    const summary = data && data.summary && typeof data.summary === 'object' ? data.summary : null;
+    if (!summary) return null;
+    const open = Number(summary.open);
+    const locked = Number(summary.locked);
+    const settled = Number(summary.settled);
+    const voidCount = Number(summary.void);
+    if (![open, locked, settled, voidCount].every((n) => Number.isFinite(n) && n >= 0)) return null;
+    return { open, locked, settled, void: voidCount };
+}
+
+export function mineFilterOf(value) {
+    return MINE_FILTERS.has(value) ? value : '';
+}
+
+function bucketForState(state) {
+    if (state === 'open' || state === 'paused') return 'open';
+    if (state === 'locked' || state === 'provisional') return 'locked';
+    if (state === 'settled_won' || state === 'settled_lost' || state === 'not_counted') return 'settled';
+    if (state === 'void') return 'void';
+    return '';
+}
+
+function startMs(value) {
+    if (value == null || value === '') return NaN;
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+function openMatchFor(row, openMatches) {
+    if (!openMatches || !row) return null;
+    if (typeof openMatches.get === 'function') return openMatches.get(row.matchKey) || null;
+    return null;
+}
+
+function matchLockMs(match) {
+    if (!match) return NaN;
+    const lock = startMs(match.locksAtUtc);
+    if (Number.isFinite(lock)) return lock;
+    return startMs(match.startsAtUtc);
+}
+
+export function deriveMineState(row, openMatches, now) {
+    if (row && MINE_STATES.has(row.state)) return row.state;
+    if (!row) return 'open';
+    if (row.result === 'void') return 'void';
+    if (row.result === 'correct' || row.result === 'wrong') {
+        return row.counts === false ? 'not_counted' : (row.result === 'correct' ? 'settled_won' : 'settled_lost');
+    }
+    if (row.lockedAt != null && row.lockedAt !== '') return 'locked';
+    const match = openMatchFor(row, openMatches);
+    if (!match) return 'paused';
+    const clock = Number.isFinite(now) ? now : Date.now();
+    const when = matchLockMs(match);
+    if (Number.isFinite(when) && when <= clock) return 'locked';
+    return 'open';
+}
+
+export function mineBucketCounts(rows, summary, openMatches, now) {
+    if (summary) {
+        return {
+            open: summary.open,
+            locked: summary.locked,
+            settled: summary.settled,
+            void: summary.void,
+        };
+    }
+    const counts = { open: 0, locked: 0, settled: 0, void: 0 };
+    (rows || []).forEach((row) => {
+        const bucket = bucketForState(deriveMineState(row, openMatches, now));
+        if (bucket) counts[bucket] += 1;
+    });
+    return counts;
+}
+
+function mineStateLabel(state, row) {
+    if (state === 'settled_won') return 'Correct +1';
+    if (state === 'settled_lost') return 'Wrong';
+    if (state === 'provisional') {
+        if (row.provisionalResult === 'wrong') return 'Wrong \u00b7 Not final yet';
+        if (row.provisionalResult === 'void') return 'Void \u00b7 Not final yet';
+        if (row.provisionalResult === 'correct') return 'Correct \u00b7 Not final yet';
+        if (row.result === 'wrong') return PICKS_COPY.wrong;
+        if (row.result === 'void') {
+            const reason = voidReasonLabel(row.voidReason);
+            return reason === 'Void' ? 'Void' : `Void \u00b7 ${reason}`;
+        }
+        if (row.result === 'correct') return row.counts === false ? PICKS_COPY.notCountedCorrect : 'Correct +1';
+        return PICKS_COPY.pending;
+    }
+    if (state === 'not_counted') return row.result === 'wrong' ? PICKS_COPY.notCountedWrong : PICKS_COPY.notCountedCorrect;
+    if (state === 'void') {
+        const reason = voidReasonLabel(row.voidReason);
+        return reason === 'Void' ? 'Void' : `Void \u00b7 ${reason}`;
+    }
+    if (state === 'locked' || state === 'paused') return state === 'paused' ? PICKS_COPY.matchPaused : PICKS_COPY.locked;
+    if (state === 'open') return 'Change';
+    return PICKS_COPY.pending;
+}
+
+export function mineEmptyCopy(filter, total) {
+    if (!total) return PICKS_COPY.emptyMine;
+    if (filter === 'open') return 'No open picks.';
+    if (filter === 'locked') return 'Nothing locked right now.';
+    if (filter === 'settled') return 'No results yet. Picks settle after the match finishes.';
+    if (filter === 'void') return 'No void picks.';
+    return '';
 }
 
 export function readSomeHidden(data) {
@@ -407,6 +529,7 @@ export function tallyPicks(rows) {
     let wrong = 0;
     let points = 0;
     (rows || []).forEach((row) => {
+        if (row.state === 'provisional' || row.provisionalResult) return;
         if (row.result === 'correct') {
             correct += 1;
             if (row.counts !== false) points += 1;
@@ -427,34 +550,27 @@ function pickedName(match, playerKey) {
     return '';
 }
 
-function mineRowView(row) {
-    const names = [row.player1Name || 'Player', row.player2Name || 'Player'].join(' vs ');
-    let label = PICKS_COPY.pending;
-    let mark = '';
-    let extra = '';
-    if (row.result === 'correct') {
-        mark = PICKS_COPY.check;
-        if (row.counts === false) {
-            label = PICKS_COPY.notCountedCorrect;
-        } else {
-            label = PICKS_COPY.correct;
-            extra = PICKS_COPY.plus;
-        }
-    } else if (row.result === 'wrong') {
-        mark = PICKS_COPY.cross;
-        label = row.counts === false ? PICKS_COPY.notCountedWrong : PICKS_COPY.wrong;
-    } else if (row.result === 'void') {
-        label = voidReasonLabel(row.voidReason);
-    }
+function mineRowView(row, openMatches, now) {
+    const state = deriveMineState(row, openMatches, now);
+    const playerA = displayPlayerName(row.player1Name);
+    const playerB = displayPlayerName(row.player2Name);
+    const picked = row.pickedPlayerName || pickedName(row, row.pickedPlayerKey) || 'Player';
+    const label = mineStateLabel(state, row);
     return {
         matchKey: row.matchKey,
-        names,
-        picked: row.pickedPlayerName || pickedName(row, row.pickedPlayerKey),
+        question: questionTitle(playerA, playerB),
+        line: [`You picked ${picked}`, row.tournamentName, row.round].filter(Boolean).join(' \u00b7 '),
+        names: [playerA, playerB].join(' vs '),
+        picked,
         meta: [row.tournamentName, row.round].filter(Boolean).join(' \u00b7 '),
         result: row.result,
+        state,
+        bucket: bucketForState(state),
         label,
-        mark,
-        extra,
+        change: state === 'open',
+        paused: state === 'paused',
+        mark: '',
+        extra: '',
     };
 }
 
@@ -467,6 +583,17 @@ export function presentPicks(state, options = {}) {
     const loading = phase === 'idle' || phase === 'loading';
     const mineRows = Array.isArray(source.mine) ? source.mine : [];
     const tally = tallyPicks(mineRows);
+    const openByKey = new Map((Array.isArray(source.open) ? source.open : []).map((match) => [match.matchKey, match]));
+    const mineFilter = mineFilterOf(options.mineFilter);
+    const mineSummary = readMineSummary({ summary: source.mineSummary }) || source.mineSummary || null;
+    const loadingNow = phase === 'idle' || phase === 'loading';
+    const matchesFailed = source.openReady === false;
+    const mineReady = !loadingNow && !matchesFailed;
+    const mineCounts = mineReady
+        ? mineBucketCounts(mineRows, mineSummary && mineSummary.open != null ? mineSummary : null, openByKey, now)
+        : { open: 0, locked: 0, settled: 0, void: 0 };
+    const mineViews = mineReady ? mineRows.map((row) => mineRowView(row, openByKey, now)) : [];
+    const visibleMine = mineFilter ? mineViews.filter((row) => row.bucket === mineFilter) : mineViews;
     const boardRows = (Array.isArray(source.board) ? source.board : []).map((row) => ({
         rank: row.rank,
         displayName: row.displayName,
@@ -541,11 +668,29 @@ export function presentPicks(state, options = {}) {
         someHiddenNotice: ready && someHidden ? PICKS_COPY.someHidden : '',
         emptyOpen: ready && !groups.length && !openNotice && !someHidden ? emptyOpenCopy(nextEvent) : '',
         mine: {
-            showRecord: ready && mineRows.length > 0,
+            showRecord: ready && mineReady && mineRows.length > 0,
             record: `${tally.correct}\u2013${tally.wrong}`,
             points: pointsLabel(tally.points),
-            rows: mineRows.map(mineRowView),
-            empty: ready && !mineRows.length ? PICKS_COPY.emptyMine : '',
+            filter: mineFilter,
+            counts: mineCounts,
+            ready: mineReady,
+            loadingText: loadingNow ? 'Loading your picks\u2026' : '',
+            matchesError: matchesFailed && !loadingNow ? 'Couldn\'t load matches.' : '',
+            chips: mineReady ? [
+                { id: 'open', label: `${mineCounts.open} open`, pressed: mineFilter === 'open' },
+                { id: 'locked', label: `${mineCounts.locked} locked`, pressed: mineFilter === 'locked' },
+                { id: 'settled', label: `${mineCounts.settled} settled`, pressed: mineFilter === 'settled' },
+            ].concat(mineCounts.void > 0 ? [{ id: 'void', label: `${mineCounts.void} void`, pressed: mineFilter === 'void' }] : []) : [
+                { id: 'open', label: 'Open', pressed: false },
+                { id: 'locked', label: 'Locked', pressed: false },
+                { id: 'settled', label: 'Settled', pressed: false },
+            ],
+            rows: visibleMine,
+            empty: ready && mineReady && !mineRows.length
+                ? PICKS_COPY.emptyMine
+                : (ready && mineReady && mineRows.length && !visibleMine.length ? mineEmptyCopy(mineFilter, mineRows.length) : ''),
+            seeOpen: ready && mineReady && !mineRows.length,
+            pauseNotice: ready && countingPaused && mineRows.length ? PICKS_COPY.boardPaused : '',
         },
         board: {
             rows: countingPaused ? [] : boardRows,
@@ -727,6 +872,7 @@ export function sampleBoard(now) {
     const inMinutes = (minutes) => new Date(clock + minutes * 60000).toISOString();
     return {
         phase: 'ready',
+        openReady: true,
         errors: {},
         open: readOpenPayload({
             matches: [
@@ -809,7 +955,7 @@ export function sampleBoard(now) {
                 mineFixture('sample-final', 'correct', null, 'Casey Preview', 'Casey Preview', 'Avery Sample', 'Preview Hard Open', 'Final'),
                 mineFixture('sample-sf', 'correct', null, 'Jordan Sample', 'Jordan Sample', 'Kendall Fixture', 'Sample WTA Hard', 'Semifinal'),
                 mineFixture('sample-qf', 'wrong', null, 'Blake Fixture', 'Blake Fixture', 'Drew Harness', 'Preview Hard Open', 'Quarterfinal'),
-                mineFixture('sample-live', 'pending', null, 'Ellis Dataset', 'Ellis Dataset', 'Finn Placeholder', 'Sample ATP Finals', 'Round Robin'),
+                mineFixture('sample-rr-1', 'pending', null, 'Ellis Dataset', 'Ellis Dataset', 'Finn Placeholder', 'Sample ATP Finals', 'Round Robin'),
                 mineFixture('sample-wo', 'void', 'walkover', 'Gray Example', 'Gray Example', 'Harper Mock', 'Preview Hard Open', 'Round of 16'),
                 mineFixture('sample-cx', 'void', 'cancelled', 'Logan Preview', 'Logan Preview', 'Morgan Harness', 'Sample WTA Hard', 'Round of 16'),
                 mineFixture('sample-swap', 'void', 'player_changed', 'Avery Sample', 'Avery Sample', 'Casey Preview', 'Sample ATP Finals', 'Semifinal'),
@@ -832,6 +978,8 @@ function mineFixture(matchKey, result, voidReason, picked, p1, p2, tournament, r
         tournamentName: tournament,
         round,
         status: result === 'pending' ? 'Not Started' : 'Finished',
+        startsAtUtc: result === 'pending' ? '2027-12-01T12:00:00.000Z' : '',
+        lockedAt: null,
         result,
         voidReason,
         pickedPlayerKey: key,
@@ -935,6 +1083,7 @@ export const PICKS_API_FIXTURES = {
                 player2Name: 'Daniil Medvedev',
                 updatedAt: 1763600000000,
                 lockedAt: null,
+                startsAtUtc: '2026-11-17T19:30:00.000Z',
             },
             {
                 matchKey: 'm-walkover',
