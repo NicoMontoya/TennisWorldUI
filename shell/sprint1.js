@@ -17,13 +17,16 @@ import { sampleFixturesAllowed } from './previewGate.js';
 import { hrefFor, parseLocation, resolveLegacyEntity, safeId } from './router.js';
 import { renderMe, renderPicks, restorePickFocus, syncMinePin } from './account.js';
 import {
+    CONFIDENCE_SAVE_MS,
     actionFromSave,
+    clampConfidence,
     emptyBoardState,
     idleBoard,
     nextPickEvent,
     presentPicks,
     reducePicks,
     sampleBoard,
+    stepConfidence,
 } from './picks.js';
 import { loadMemberPicks, savePick } from './picksClient.js';
 import { loadMatchup } from './matchupClient.js';
@@ -75,6 +78,8 @@ let picksSignedOutAfterSave = false;
 let pendingPickFocus = null;
 let samplePicksState = null;
 let lockTimer = null;
+let confidenceSaveTimer = null;
+let pendingConfidenceSave = null;
 let matchupToken = 0;
 let matchupCache = null;
 let rankingsVisible = STANDINGS_PAGE;
@@ -869,11 +874,49 @@ function kickPicks(account) {
     });
 }
 
+function applyPickSave(pending, result) {
+    if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
+    const reduced = reducePicks(livePicks, actionFromSave(pending, result));
+    if (reduced.state.auth === 'signed-out') {
+        liveAccount = blankAccount('signed-out');
+        livePicks = idleBoard();
+        picksSignedOutAfterSave = true;
+    } else if (reduced.state.auth === 'guest') {
+        liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
+        livePicks = idleBoard();
+    } else {
+        livePicks = reduced.state;
+    }
+    paint().then(() => { pendingPickFocus = null; });
+}
+
+function sendPickSave(pending) {
+    const send = Object.prototype.hasOwnProperty.call(pending, 'confidence')
+        ? savePick(pending.matchKey, pending.playerKey, pending.tour, undefined, pending.confidence)
+        : savePick(pending.matchKey, pending.playerKey, pending.tour);
+    send.then((result) => {
+        applyPickSave(pending, result);
+    }).catch(() => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
+        livePicks = reducePicks(livePicks, actionFromSave(pending, { network: true, status: 0 })).state;
+        paint().then(() => { pendingPickFocus = null; });
+    });
+}
+
+function cancelConfidenceSave() {
+    if (confidenceSaveTimer) {
+        clearTimeout(confidenceSaveTimer);
+        confidenceSaveTimer = null;
+    }
+    pendingConfidenceSave = null;
+}
+
 function submitPick(matchKey, playerKey) {
     const allowed = gateOpen();
     const route = currentRoute();
     const account = accountFor(allowed, route);
     if (account.status !== 'member' || !matchKey || !playerKey) return;
+    cancelConfidenceSave();
     const next = reducePicks(boardState(account, route), { type: 'tap', matchKey, playerKey });
     storeBoard(account, next.state);
     const waiting = Boolean(next.request && !account.sampleSession && shouldFetchPicks(account));
@@ -881,26 +924,54 @@ function submitPick(matchKey, playerKey) {
         if (!waiting) pendingPickFocus = null;
     });
     if (!waiting) return;
-    const pending = next.request;
-    savePick(pending.matchKey, pending.playerKey, pending.tour).then((result) => {
-        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
-        const reduced = reducePicks(livePicks, actionFromSave(pending, result));
-        if (reduced.state.auth === 'signed-out') {
-            liveAccount = blankAccount('signed-out');
-            livePicks = idleBoard();
-            picksSignedOutAfterSave = true;
-        } else if (reduced.state.auth === 'guest') {
-            liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
-            livePicks = idleBoard();
-        } else {
-            livePicks = reduced.state;
-        }
-        paint().then(() => { pendingPickFocus = null; });
-    }).catch(() => {
-        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
-        livePicks = reducePicks(livePicks, actionFromSave(pending, { network: true, status: 0 })).state;
-        paint().then(() => { pendingPickFocus = null; });
+    sendPickSave(next.request);
+}
+
+function submitConfidence(matchKey, confidence, debounce) {
+    const allowed = gateOpen();
+    const route = currentRoute();
+    const account = accountFor(allowed, route);
+    if (account.status !== 'member' || !matchKey) return;
+    const nextValue = confidence == null ? null : clampConfidence(confidence);
+    if (confidence != null && nextValue == null) return;
+    const next = reducePicks(boardState(account, route), {
+        type: 'confidence',
+        matchKey,
+        confidence: nextValue,
     });
+    storeBoard(account, next.state);
+    const waiting = Boolean(next.request && !account.sampleSession && shouldFetchPicks(account));
+    paint();
+    if (!waiting) {
+        cancelConfidenceSave();
+        return;
+    }
+    const pending = next.request;
+    if (!debounce) {
+        cancelConfidenceSave();
+        sendPickSave(pending);
+        return;
+    }
+    pendingConfidenceSave = pending;
+    if (confidenceSaveTimer) clearTimeout(confidenceSaveTimer);
+    confidenceSaveTimer = setTimeout(() => {
+        confidenceSaveTimer = null;
+        const queued = pendingConfidenceSave;
+        pendingConfidenceSave = null;
+        if (queued) sendPickSave(queued);
+    }, CONFIDENCE_SAVE_MS);
+}
+
+function submitConfidenceStep(matchKey, delta) {
+    const allowed = gateOpen();
+    const route = currentRoute();
+    const account = accountFor(allowed, route);
+    if (account.status !== 'member' || !matchKey) return;
+    const match = (boardState(account, route).open || []).find((item) => item.matchKey === matchKey);
+    if (!match) return;
+    const nextValue = stepConfidence(match.confidence, delta);
+    if (nextValue == null || nextValue === clampConfidence(match.confidence)) return;
+    submitConfidence(matchKey, nextValue, true);
 }
 
 function pinFrame() {
@@ -1394,6 +1465,18 @@ function onClick(event) {
                 pendingPickFocus = null;
             }
             submitPick(actionNode.dataset.matchKey, actionNode.dataset.playerKey);
+            return;
+        }
+        if (action === 'confidence-chip') {
+            submitConfidence(actionNode.dataset.matchKey, Number(actionNode.dataset.confidence), false);
+            return;
+        }
+        if (action === 'confidence-step') {
+            submitConfidenceStep(actionNode.dataset.matchKey, Number(actionNode.dataset.delta));
+            return;
+        }
+        if (action === 'confidence-clear') {
+            submitConfidence(actionNode.dataset.matchKey, null, false);
             return;
         }
         if (action === 'picks-retry') {

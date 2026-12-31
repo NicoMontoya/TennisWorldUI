@@ -1,6 +1,13 @@
 // DOM for /me and /picks. User strings are assigned with textContent only.
 
-import { PICK_SEGMENTS, PICKS_CONFIDENCE_ENABLED, PICKS_COPY, pointsLabel } from './picks.js';
+import {
+    CONFIDENCE_MAX,
+    CONFIDENCE_MIN,
+    PICK_SEGMENTS,
+    PICKS_CONFIDENCE_ENABLED,
+    PICKS_COPY,
+    pointsLabel,
+} from './picks.js';
 import { GATE_COPY, guestLine } from './viewModel.js';
 
 function el(tag, className, text) {
@@ -378,7 +385,9 @@ function renderConfidence(card, match) {
                 'data-action': 'confidence-chip',
                 'data-match-key': match.matchKey,
                 'data-confidence': String(chip),
+                'aria-pressed': 'false',
             });
+            if (match.locked) button.setAttribute('aria-disabled', 'true');
             chips.appendChild(button);
         });
         box.appendChild(chips);
@@ -387,13 +396,30 @@ function renderConfidence(card, match) {
         const stepper = el('div', 's1-pick-confidence-step');
         const minus = el('button', 's1-pick-step s1-hit', '\u2212');
         minus.type = 'button';
-        setAttrs(minus, { 'data-action': 'confidence-step', 'data-match-key': match.matchKey, 'data-delta': '-1' });
+        minus.disabled = Boolean(match.locked) || view.value <= CONFIDENCE_MIN;
+        setAttrs(minus, {
+            'data-action': 'confidence-step',
+            'data-match-key': match.matchKey,
+            'data-delta': '-1',
+            'aria-label': 'Less sure',
+        });
         const plus = el('button', 's1-pick-step s1-hit', '+');
         plus.type = 'button';
-        setAttrs(plus, { 'data-action': 'confidence-step', 'data-match-key': match.matchKey, 'data-delta': '1' });
+        plus.disabled = Boolean(match.locked) || view.value >= CONFIDENCE_MAX;
+        setAttrs(plus, {
+            'data-action': 'confidence-step',
+            'data-match-key': match.matchKey,
+            'data-delta': '1',
+            'aria-label': 'More sure',
+        });
         const clear = el('button', 's1-secondary s1-hit', PICKS_COPY.clearConfidence);
         clear.type = 'button';
-        setAttrs(clear, { 'data-action': 'confidence-clear', 'data-match-key': match.matchKey });
+        clear.disabled = Boolean(match.locked);
+        setAttrs(clear, {
+            'data-action': 'confidence-clear',
+            'data-match-key': match.matchKey,
+            'aria-label': 'Clear confidence',
+        });
         stepper.appendChild(minus);
         stepper.appendChild(plus);
         stepper.appendChild(clear);
