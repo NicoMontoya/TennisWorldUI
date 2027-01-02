@@ -471,6 +471,79 @@ describe('Kalshi-style yes/no pick card', () => {
         expect(readFileSync(new URL('./shell/account.js', import.meta.url), 'utf8')).not.toMatch(/querySelector\([^)]*matchKey/);
     });
 
+    it('keeps stepper focus through save and moves it at a bound or after Clear', () => {
+        function focusHost(confidence) {
+            const view = presentPicks(ready([openMatch({
+                pick: 'alcaraz',
+                savedPick: 'alcaraz',
+                confidence,
+                savedConfidence: confidence,
+            })]), {
+                segment: 'open',
+                now: NOW,
+                timeZone: 'UTC',
+            });
+            const host = mount();
+            renderPicks(host, { status: 'member', ...view });
+            const buttons = walk(host).filter((node) => node.tagName === 'BUTTON' && node.getAttribute('data-match-key') === 'm1');
+            buttons.forEach((button) => {
+                button.dataset = {
+                    matchKey: button.getAttribute('data-match-key'),
+                    action: button.getAttribute('data-action'),
+                };
+                button.focus = function focus() { this.focused = true; };
+            });
+            host.querySelectorAll = (selector) => (selector === 'button' ? buttons : []);
+            return { host, buttons };
+        }
+
+        const afterChipSave = focusHost(70);
+        const plusAfterChip = restoreConfidenceFocus(afterChipSave.host, 'm1', 'plus');
+        expect(plusAfterChip.getAttribute('aria-label')).toBe('More sure');
+        expect(plusAfterChip.focused).toBe(true);
+
+        const afterPlusSave = focusHost(71);
+        const plusAfterStep = restoreConfidenceFocus(afterPlusSave.host, 'm1', 'plus');
+        expect(plusAfterStep.getAttribute('aria-label')).toBe('More sure');
+        expect(plusAfterStep.focused).toBe(true);
+        expect(afterPlusSave.buttons.find((button) => button.getAttribute('aria-label') === 'Less sure').focused).toBeUndefined();
+
+        const afterMinusSave = focusHost(69);
+        const minusAfterStep = restoreConfidenceFocus(afterMinusSave.host, 'm1', 'minus');
+        expect(minusAfterStep.getAttribute('aria-label')).toBe('Less sure');
+        expect(minusAfterStep.focused).toBe(true);
+
+        const atMin = focusHost(50);
+        expect(atMin.buttons.find((button) => button.getAttribute('aria-label') === 'Less sure').disabled).toBe(true);
+        const movedFromMin = restoreConfidenceFocus(atMin.host, 'm1', 'minus');
+        expect(movedFromMin.getAttribute('aria-label')).toBe('More sure');
+        expect(movedFromMin.focused).toBe(true);
+
+        const atMax = focusHost(99);
+        expect(atMax.buttons.find((button) => button.getAttribute('aria-label') === 'More sure').disabled).toBe(true);
+        const movedFromMax = restoreConfidenceFocus(atMax.host, 'm1', 'plus');
+        expect(movedFromMax.getAttribute('aria-label')).toBe('Less sure');
+        expect(movedFromMax.focused).toBe(true);
+
+        const cleared = focusHost(null);
+        const firstChip = restoreConfidenceFocus(cleared.host, 'm1', 'chip');
+        expect(firstChip.getAttribute('data-action')).toBe('confidence-chip');
+        expect(firstChip.textContent).toBe('50%');
+        expect(firstChip.focused).toBe(true);
+        expect(cleared.host.textContent).toContain('How sure are you? Optional');
+        expect(cleared.host.textContent).toContain('50%');
+
+        const sprint = readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8');
+        expect(sprint).toMatch(/pendingConfidenceFocus = null/);
+        expect(sprint).toMatch(/action === 'confidence-step'/);
+        expect(sprint).toMatch(/target: Number\(actionNode\.dataset\.delta\) < 0 \? 'minus' : 'plus'/);
+        expect(sprint).toMatch(/action === 'confidence-clear'/);
+        expect(sprint).toMatch(/target: 'chip'/);
+        expect(sprint).toMatch(/restoreConfidenceFocus\(screen, pendingConfidenceFocus\.matchKey, pendingConfidenceFocus\.target\);/);
+        expect(sprint).toMatch(/paint\(\)\.then\(\(\) => \{\n        pendingPickFocus = null;\n        pendingConfidenceFocus = null;/);
+        expect(readFileSync(new URL('./shell/account.js', import.meta.url), 'utf8')).not.toMatch(/querySelector\([^)]*matchKey/);
+    });
+
     it('does not fade a locked card with opacity', () => {
         const css = readFileSync(new URL('./shell/sprint1.css', import.meta.url), 'utf8');
         expect(css).not.toMatch(/\.s1-pick-card\.is-locked\s*\{[^}]*opacity/);

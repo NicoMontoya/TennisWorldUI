@@ -960,7 +960,10 @@ function applyPickSave(pending, result) {
     } else {
         livePicks = reduced.state;
     }
-    paint().then(() => { pendingPickFocus = null; });
+    paint().then(() => {
+        pendingPickFocus = null;
+        pendingConfidenceFocus = null;
+    });
 }
 
 function sendPickSave(pending) {
@@ -972,7 +975,10 @@ function sendPickSave(pending) {
     }).catch(() => {
         if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
         livePicks = reducePicks(livePicks, actionFromSave(pending, { network: true, status: 0 })).state;
-        paint().then(() => { pendingPickFocus = null; });
+        paint().then(() => {
+            pendingPickFocus = null;
+            pendingConfidenceFocus = null;
+        });
     });
 }
 
@@ -1014,7 +1020,9 @@ function submitConfidence(matchKey, confidence, debounce) {
     });
     storeBoard(account, next.state);
     const waiting = Boolean(next.request && !account.sampleSession && shouldFetchPicks(account));
-    paint();
+    paint().then(() => {
+        if (!waiting) pendingConfidenceFocus = null;
+    });
     if (!waiting) {
         cancelConfidenceSave();
         return;
@@ -1043,7 +1051,10 @@ function submitConfidenceStep(matchKey, delta) {
     const match = (boardState(account, route).open || []).find((item) => item.matchKey === matchKey);
     if (!match) return;
     const nextValue = stepConfidence(match.confidence, delta);
-    if (nextValue == null || nextValue === clampConfidence(match.confidence)) return;
+    if (nextValue == null || nextValue === clampConfidence(match.confidence)) {
+        pendingConfidenceFocus = null;
+        return;
+    }
     submitConfidence(matchKey, nextValue, true);
 }
 
@@ -1355,7 +1366,6 @@ async function paint() {
     }
     if (pendingConfidenceFocus && model.view === 'picks') {
         restoreConfidenceFocus(screen, pendingConfidenceFocus.matchKey, pendingConfidenceFocus.target);
-        pendingConfidenceFocus = null;
     }
     if (pendingMineChipFocus && model.view === 'picks') {
         restoreMineChipFocus(screen, pendingMineChipFocus);
@@ -1581,10 +1591,18 @@ function onClick(event) {
             return;
         }
         if (action === 'confidence-step') {
+            pendingConfidenceFocus = {
+                matchKey: actionNode.dataset.matchKey,
+                target: Number(actionNode.dataset.delta) < 0 ? 'minus' : 'plus',
+            };
             submitConfidenceStep(actionNode.dataset.matchKey, Number(actionNode.dataset.delta));
             return;
         }
         if (action === 'confidence-clear') {
+            pendingConfidenceFocus = {
+                matchKey: actionNode.dataset.matchKey,
+                target: 'chip',
+            };
             submitConfidence(actionNode.dataset.matchKey, null, false);
             return;
         }
