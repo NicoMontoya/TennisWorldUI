@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { renderPicks, restorePickFocus } from './shell/account.js';
+import { renderPicks, restoreConfidenceFocus, restorePickFocus } from './shell/account.js';
 import {
     CONFIDENCE_MAX,
     CONFIDENCE_MIN,
     PICKS_CONFIDENCE_ENABLED,
     PICKS_COPY,
+    attachMineConfidence,
     cardEventLine,
     clampConfidence,
     confidenceView,
@@ -13,10 +14,12 @@ import {
     nextPickEvent,
     presentPicks,
     questionTitle,
+    readMinePayload,
     readOpenPayload,
     reducePicks,
+    stepConfidence,
 } from './shell/picks.js';
-import { pickRequestBody, savePick } from './shell/picksClient.js';
+import { loadMemberPicks, pickRequestBody, savePick } from './shell/picksClient.js';
 
 const NOW = Date.parse('2026-11-20T12:00:00.000Z');
 
@@ -160,30 +163,52 @@ describe('Kalshi-style yes/no pick card', () => {
         expect(locked.host.textContent).not.toContain('Free pick · 1 point if you\'re right');
     });
 
-    it('hides confidence while the API ignores it, and never sends confidence', async () => {
-        expect(PICKS_CONFIDENCE_ENABLED).toBe(false);
+    it('shows optional confidence chips after a pick and drops invalid values', async () => {
+        expect(PICKS_CONFIDENCE_ENABLED).toBe(true);
         const blank = render(ready([openMatch()]));
         expect(blank.host.textContent).not.toContain('How sure are you?');
-        expect(blank.host.textContent).not.toContain('Optional');
-        const picked = render(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence: 70 })]));
-        expect(picked.host.textContent).not.toContain('How sure are you?');
-        expect(picked.host.textContent).not.toContain('70% sure');
-        expect(picked.host.textContent).not.toContain('You said');
-        expect(walk(picked.host).some((node) => String(node.className).includes('s1-pick-confidence'))).toBe(false);
-        expect(confidenceView(openMatch({ pick: 'alcaraz' }))).toBeNull();
+        const picked = render(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz' })]));
+        expect(picked.host.textContent).toContain('How sure are you? Optional');
+        expect(walk(picked.host).filter((node) => node.getAttribute && node.getAttribute('data-action') === 'confidence-chip').map((node) => node.textContent)).toEqual(['50%', '60%', '70%', '80%', '90%']);
+        expect(confidenceView(openMatch({ pick: 'alcaraz' })).kind).toBe('blank');
 
-        expect(clampConfidence(49)).toBe(CONFIDENCE_MIN);
+        expect(clampConfidence(49)).toBeNull();
         expect(clampConfidence(50)).toBe(50);
         expect(clampConfidence(91)).toBe(91);
         expect(clampConfidence(99)).toBe(99);
-        expect(clampConfidence(100)).toBe(CONFIDENCE_MAX);
+        expect(clampConfidence(100)).toBeNull();
+        expect(clampConfidence(50.5)).toBeNull();
+        expect(clampConfidence('70')).toBeNull();
+        expect(clampConfidence(null)).toBeNull();
+        expect(CONFIDENCE_MIN).toBe(50);
         expect(CONFIDENCE_MAX).toBe(99);
-        const forced = confidenceView(openMatch({ pick: 'alcaraz', confidence: 91 }), { force: true });
-        expect(forced.kind).toBe('set');
-        expect(forced.value).toBe(91);
-        expect(forced.text).toBe('91% sure Carlos Alcaraz wins');
+        expect(stepConfidence(50, -1)).toBeNull();
+        expect(stepConfidence(99, 1)).toBeNull();
+        expect(stepConfidence(70, 1)).toBe(71);
+
+        const set = render(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence: 91 })]));
+        expect(set.host.textContent).toContain('91% sure Carlos Alcaraz wins');
+        const valueLine = walk(set.host).find((node) => node.className === 's1-pick-confidence-text');
+        expect(valueLine).toBeTruthy();
+        expect(valueLine.getAttribute('aria-live')).toBe('polite');
+        expect(valueLine.textContent).toBe('91% sure Carlos Alcaraz wins');
+        const minus = walk(set.host).find((node) => node.getAttribute && node.getAttribute('aria-label') === 'Less sure');
+        const plus = walk(set.host).find((node) => node.getAttribute && node.getAttribute('aria-label') === 'More sure');
+        const clear = walk(set.host).find((node) => node.getAttribute && node.getAttribute('aria-label') === 'Clear confidence');
+        expect(minus).toBeTruthy();
+        expect(plus).toBeTruthy();
+        expect(clear).toBeTruthy();
+        expect(clear.textContent).toBe('Clear');
+        const dropped = render(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence: 100 })]));
+        expect(dropped.host.textContent).toContain('How sure are you? Optional');
+        expect(dropped.host.textContent).not.toContain('100%');
 
         expect(Object.keys(pickRequestBody('m1', 'alcaraz', 'ATP')).sort()).toEqual(['matchKey', 'playerKey', 'tour']);
+        expect(pickRequestBody('m1', 'alcaraz', 'ATP', 70)).toEqual({ matchKey: 'm1', playerKey: 'alcaraz', tour: 'ATP', confidence: 70 });
+        expect(pickRequestBody('m1', 'alcaraz', 'ATP', null)).toEqual({ matchKey: 'm1', playerKey: 'alcaraz', tour: 'ATP', confidence: null });
+        expect(pickRequestBody('m1', 'alcaraz', 'ATP', 49)).toEqual({ matchKey: 'm1', playerKey: 'alcaraz', tour: 'ATP' });
+        expect(pickRequestBody('m1', 'alcaraz', 'ATP', 100)).toEqual({ matchKey: 'm1', playerKey: 'alcaraz', tour: 'ATP' });
+        expect(pickRequestBody('m1', 'alcaraz', 'ATP', 70.2)).toEqual({ matchKey: 'm1', playerKey: 'alcaraz', tour: 'ATP' });
         const calls = [];
         await savePick('m1', 'alcaraz', 'ATP', {
             fetch: async (_url, opts) => {
@@ -192,8 +217,108 @@ describe('Kalshi-style yes/no pick card', () => {
             },
         });
         expect(calls[0]).toEqual({ matchKey: 'm1', playerKey: 'alcaraz', tour: 'ATP' });
-        expect(calls[0].confidence).toBeUndefined();
-        expect(readFileSync(new URL('./shell/picksClient.js', import.meta.url), 'utf8')).not.toMatch(/confidence/);
+        await savePick('m1', 'alcaraz', 'ATP', {
+            fetch: async (_url, opts) => {
+                calls.push(JSON.parse(opts.body));
+                return new Response(JSON.stringify({ ok: true, data: { matchKey: 'm1', pickedPlayerKey: 'alcaraz', confidence: 70 } }), { status: 200 });
+            },
+        }, 70);
+        expect(calls[1]).toEqual({ matchKey: 'm1', playerKey: 'alcaraz', tour: 'ATP', confidence: 70 });
+        await savePick('m1', 'alcaraz', 'ATP', {
+            fetch: async (_url, opts) => {
+                calls.push(JSON.parse(opts.body));
+                return new Response(JSON.stringify({ ok: true, data: { matchKey: 'm1', pickedPlayerKey: 'alcaraz', confidence: null } }), { status: 200 });
+            },
+        }, null);
+        expect(calls[2].confidence).toBeNull();
+        await savePick('m1', 'alcaraz', 'ATP', {
+            fetch: async (_url, opts) => {
+                calls.push(JSON.parse(opts.body));
+                return new Response(JSON.stringify({ ok: true, data: { matchKey: 'm1', pickedPlayerKey: 'alcaraz' } }), { status: 200 });
+            },
+        }, 12);
+        expect(calls[3].confidence).toBeUndefined();
+    });
+
+    it('clears confidence when the picked opponent changes and keeps locked picks read-only', () => {
+        const picked = ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence: 80, savedConfidence: 80 })]);
+        const switched = reducePicks(picked, { type: 'tap', matchKey: 'm1', playerKey: 'sinner' });
+        expect(switched.state.open[0].pick).toBe('sinner');
+        expect(switched.state.open[0].confidence).toBeNull();
+        expect(switched.request.confidence).toBeUndefined();
+
+        const failed = reducePicks(switched.state, {
+            type: 'fail',
+            matchKey: 'm1',
+            playerKey: 'sinner',
+            generation: switched.request.generation,
+            status: 500,
+        });
+        expect(failed.state.open[0].pick).toBe('alcaraz');
+        expect(failed.state.open[0].confidence).toBe(80);
+
+        const locked = render(ready([openMatch({
+            pick: 'alcaraz',
+            savedPick: 'alcaraz',
+            confidence: 70,
+            savedConfidence: 70,
+            locked: true,
+        })]));
+        expect(locked.host.textContent).toContain('You said 70%');
+        expect(walk(locked.host).some((node) => node.getAttribute && String(node.getAttribute('data-action') || '').startsWith('confidence-'))).toBe(false);
+        const lockedTap = reducePicks(ready([openMatch({
+            pick: 'alcaraz',
+            savedPick: 'alcaraz',
+            confidence: 70,
+            locked: true,
+        })]), { type: 'confidence', matchKey: 'm1', confidence: 90 });
+        expect(lockedTap.request).toBeNull();
+        expect(lockedTap.state.open[0].confidence).toBe(70);
+    });
+
+    it('reads saved confidence from mine when the open list omits it', async () => {
+        const open = readOpenPayload({
+            matches: [openMatch({ pick: 'alcaraz' })],
+        });
+        expect(open[0].confidence).toBeNull();
+        const mine = readMinePayload({
+            picks: [{
+                matchKey: 'm1',
+                pickedPlayerKey: 'alcaraz',
+                pickedPlayerName: 'Carlos Alcaraz',
+                player1Key: 'alcaraz',
+                player1Name: 'Carlos Alcaraz',
+                player2Key: 'sinner',
+                player2Name: 'Jannik Sinner',
+                result: 'pending',
+                confidence: 65,
+            }],
+        });
+        expect(mine[0].confidence).toBe(65);
+        const merged = attachMineConfidence(open, mine);
+        expect(merged[0].confidence).toBe(65);
+        expect(merged[0].savedConfidence).toBe(65);
+
+        const loaded = await loadMemberPicks({
+            fetch: async (url) => {
+                if (url === '/api/picks/open') {
+                    return new Response(JSON.stringify({
+                        ok: true,
+                        data: { matches: [openMatch({ pick: 'alcaraz' })] },
+                    }), { status: 200 });
+                }
+                if (url === '/api/picks/mine') {
+                    return new Response(JSON.stringify({
+                        ok: true,
+                        data: { picks: [{ matchKey: 'm1', pickedPlayerKey: 'alcaraz', result: 'pending', confidence: 65 }] },
+                    }), { status: 200 });
+                }
+                return new Response(JSON.stringify({ ok: true, data: [] }), { status: 200 });
+            },
+        });
+        expect(loaded.state.open[0].confidence).toBe(65);
+        const shown = render(ready(loaded.state.open));
+        expect(shown.host.textContent).toContain('65% sure Carlos Alcaraz wins');
     });
 
     it('freezes a locked card with no active buttons', () => {
@@ -204,6 +329,7 @@ describe('Kalshi-style yes/no pick card', () => {
             expect(button.disabled).toBe(true);
             expect(button.getAttribute('aria-disabled')).toBe('true');
         });
+        expect(walk(host).some((node) => node.getAttribute && String(node.getAttribute('data-action') || '').startsWith('confidence-'))).toBe(false);
         const tap = reducePicks(ready([openMatch({ locked: true, pick: 'alcaraz', savedPick: 'alcaraz' })]), {
             type: 'tap',
             matchKey: 'm1',
@@ -294,12 +420,143 @@ describe('Kalshi-style yes/no pick card', () => {
         expect(readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8')).toMatch(/pendingPickFocus = \{/);
     });
 
+    it('announces confidence steps and focuses the stepper after a chip tap', () => {
+        const set = render(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence: 70 })]));
+        const valueLine = walk(set.host).find((node) => node.className === 's1-pick-confidence-text');
+        expect(valueLine.getAttribute('aria-live')).toBe('polite');
+        expect(valueLine.textContent).toBe('70% sure Carlos Alcaraz wins');
+
+        const stepped = render(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence: 71 })]));
+        const steppedLine = walk(stepped.host).find((node) => node.className === 's1-pick-confidence-text');
+        expect(steppedLine.getAttribute('aria-live')).toBe('polite');
+        expect(steppedLine.textContent).toBe('71% sure Carlos Alcaraz wins');
+
+        function focusHost(confidence) {
+            const view = presentPicks(ready([openMatch({ pick: 'alcaraz', savedPick: 'alcaraz', confidence })]), {
+                segment: 'open',
+                now: NOW,
+                timeZone: 'UTC',
+            });
+            const host = mount();
+            renderPicks(host, { status: 'member', ...view });
+            const buttons = walk(host).filter((node) => node.tagName === 'BUTTON' && node.getAttribute('data-match-key') === 'm1');
+            buttons.forEach((button) => {
+                button.dataset = {
+                    matchKey: button.getAttribute('data-match-key'),
+                    action: button.getAttribute('data-action'),
+                };
+                button.focus = function focus() { this.focused = true; };
+            });
+            host.querySelectorAll = (selector) => (selector === 'button' ? buttons : []);
+            return { host, buttons };
+        }
+
+        const afterChip = focusHost(70);
+        const plus = restoreConfidenceFocus(afterChip.host, 'm1', 'plus');
+        expect(plus).toBe(afterChip.buttons.find((button) => button.getAttribute('aria-label') === 'More sure'));
+        expect(plus.focused).toBe(true);
+        expect(afterChip.buttons.find((button) => button.getAttribute('aria-label') === 'Less sure').focused).toBeUndefined();
+
+        const atMax = focusHost(99);
+        const minus = restoreConfidenceFocus(atMax.host, 'm1', 'minus');
+        expect(minus).toBe(atMax.buttons.find((button) => button.getAttribute('aria-label') === 'Less sure'));
+        expect(minus.focused).toBe(true);
+        expect(atMax.buttons.find((button) => button.getAttribute('aria-label') === 'More sure').disabled).toBe(true);
+
+        const sprint = readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8');
+        expect(sprint).toMatch(/action === 'confidence-chip'/);
+        expect(sprint).toMatch(/target: value === 99 \? 'minus' : 'plus'/);
+        expect(sprint).toMatch(/restoreConfidenceFocus/);
+        expect(readFileSync(new URL('./shell/account.js', import.meta.url), 'utf8')).toMatch(/aria-live/);
+        expect(readFileSync(new URL('./shell/account.js', import.meta.url), 'utf8')).not.toMatch(/querySelector\([^)]*matchKey/);
+    });
+
+    it('keeps stepper focus through save and moves it at a bound or after Clear', () => {
+        function focusHost(confidence) {
+            const view = presentPicks(ready([openMatch({
+                pick: 'alcaraz',
+                savedPick: 'alcaraz',
+                confidence,
+                savedConfidence: confidence,
+            })]), {
+                segment: 'open',
+                now: NOW,
+                timeZone: 'UTC',
+            });
+            const host = mount();
+            renderPicks(host, { status: 'member', ...view });
+            const buttons = walk(host).filter((node) => node.tagName === 'BUTTON' && node.getAttribute('data-match-key') === 'm1');
+            buttons.forEach((button) => {
+                button.dataset = {
+                    matchKey: button.getAttribute('data-match-key'),
+                    action: button.getAttribute('data-action'),
+                };
+                button.focus = function focus() { this.focused = true; };
+            });
+            host.querySelectorAll = (selector) => (selector === 'button' ? buttons : []);
+            return { host, buttons };
+        }
+
+        const afterChipSave = focusHost(70);
+        const plusAfterChip = restoreConfidenceFocus(afterChipSave.host, 'm1', 'plus');
+        expect(plusAfterChip.getAttribute('aria-label')).toBe('More sure');
+        expect(plusAfterChip.focused).toBe(true);
+
+        const afterPlusSave = focusHost(71);
+        const plusAfterStep = restoreConfidenceFocus(afterPlusSave.host, 'm1', 'plus');
+        expect(plusAfterStep.getAttribute('aria-label')).toBe('More sure');
+        expect(plusAfterStep.focused).toBe(true);
+        expect(afterPlusSave.buttons.find((button) => button.getAttribute('aria-label') === 'Less sure').focused).toBeUndefined();
+
+        const afterMinusSave = focusHost(69);
+        const minusAfterStep = restoreConfidenceFocus(afterMinusSave.host, 'm1', 'minus');
+        expect(minusAfterStep.getAttribute('aria-label')).toBe('Less sure');
+        expect(minusAfterStep.focused).toBe(true);
+
+        const atMin = focusHost(50);
+        expect(atMin.buttons.find((button) => button.getAttribute('aria-label') === 'Less sure').disabled).toBe(true);
+        const movedFromMin = restoreConfidenceFocus(atMin.host, 'm1', 'minus');
+        expect(movedFromMin.getAttribute('aria-label')).toBe('More sure');
+        expect(movedFromMin.focused).toBe(true);
+
+        const atMax = focusHost(99);
+        expect(atMax.buttons.find((button) => button.getAttribute('aria-label') === 'More sure').disabled).toBe(true);
+        const movedFromMax = restoreConfidenceFocus(atMax.host, 'm1', 'plus');
+        expect(movedFromMax.getAttribute('aria-label')).toBe('Less sure');
+        expect(movedFromMax.focused).toBe(true);
+
+        const cleared = focusHost(null);
+        const firstChip = restoreConfidenceFocus(cleared.host, 'm1', 'chip');
+        expect(firstChip.getAttribute('data-action')).toBe('confidence-chip');
+        expect(firstChip.textContent).toBe('50%');
+        expect(firstChip.focused).toBe(true);
+        expect(cleared.host.textContent).toContain('How sure are you? Optional');
+        expect(cleared.host.textContent).toContain('50%');
+
+        const sprint = readFileSync(new URL('./shell/sprint1.js', import.meta.url), 'utf8');
+        expect(sprint).toMatch(/pendingConfidenceFocus = null/);
+        expect(sprint).toMatch(/action === 'confidence-step'/);
+        expect(sprint).toMatch(/target: Number\(actionNode\.dataset\.delta\) < 0 \? 'minus' : 'plus'/);
+        expect(sprint).toMatch(/action === 'confidence-clear'/);
+        expect(sprint).toMatch(/target: 'chip'/);
+        expect(sprint).toMatch(/restoreConfidenceFocus\(screen, pendingConfidenceFocus\.matchKey, pendingConfidenceFocus\.target\);/);
+        expect(sprint).toMatch(/paint\(\)\.then\(\(\) => \{\n        pendingPickFocus = null;\n        pendingConfidenceFocus = null;/);
+        expect(readFileSync(new URL('./shell/account.js', import.meta.url), 'utf8')).not.toMatch(/querySelector\([^)]*matchKey/);
+    });
+
     it('does not fade a locked card with opacity', () => {
         const css = readFileSync(new URL('./shell/sprint1.css', import.meta.url), 'utf8');
         expect(css).not.toMatch(/\.s1-pick-card\.is-locked\s*\{[^}]*opacity/);
         expect(css).toMatch(/\.s1-pick-card\.is-locked \.s1-pick-side:not\(\.is-picked\)\s*\{[^}]*border-style:\s*dashed/);
         expect(css).toMatch(/\.s1-pick-side\.is-picked\s*\{[^}]*background:\s*var\(--accent-strong\)/);
+        expect(css).toMatch(/\.s1-pick-chip[\s\S]*min-height:\s*44px/);
+        expect(css).toMatch(/\.s1-pick-chip[\s\S]*border:\s*1px solid var\(--border-control\)/);
+        expect(css).toMatch(/\.s1-pick-step[\s\S]*min-height:\s*44px/);
         const tokens = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+        expect(tokens).toMatch(/--border-control:\s*#8a8a84/);
+        expect(tokens).toMatch(/--border-control:\s*#6e7681/);
+        expect(tokens).toMatch(/--border-strong:\s*#c4c4be/);
+        expect(tokens).toMatch(/--border-strong:\s*#30363d/);
         expect(tokens).toMatch(/--accent-strong:\s*#c0392b/);
         expect(tokens).toMatch(/--accent-strong:\s*#c93a31/);
         expect(tokens).toMatch(/--accent:\s*#c0392b/);

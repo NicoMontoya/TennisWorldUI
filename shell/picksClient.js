@@ -1,14 +1,32 @@
 // Same-origin JSON for member picks. Credentials travel as the session cookie.
-// The body of a save is matchKey, playerKey, and tour.
+// The body of a save is matchKey, playerKey, and tour. Confidence is optional
+// and is sent only as null or an integer from 50 to 99.
 
-import { readLeaderboardPayload, readMinePayload, readMineSummary, readOpenPayload, readPausedTours, readSomeHidden } from './picks.js';
+import {
+    attachMineConfidence,
+    clampConfidence,
+    readLeaderboardPayload,
+    readMinePayload,
+    readMineSummary,
+    readOpenPayload,
+    readPausedTours,
+    readSomeHidden,
+} from './picks.js';
 
-export function pickRequestBody(matchKey, playerKey, tour) {
-    return {
+export function pickRequestBody(matchKey, playerKey, tour, confidence) {
+    const body = {
         matchKey: typeof matchKey === 'string' ? matchKey : '',
         playerKey: typeof playerKey === 'string' ? playerKey : '',
         tour: tour === 'WTA' ? 'WTA' : tour === 'ATP' ? 'ATP' : '',
     };
+    if (arguments.length < 4) return body;
+    if (confidence == null) {
+        body.confidence = null;
+        return body;
+    }
+    const value = clampConfidence(confidence);
+    if (value != null) body.confidence = value;
+    return body;
 }
 
 function jsonHeaders() {
@@ -78,8 +96,10 @@ export function loadLeaderboard(deps) {
     }, deps);
 }
 
-export function savePick(matchKey, playerKey, tour, deps) {
-    const body = pickRequestBody(matchKey, playerKey, tour);
+export function savePick(matchKey, playerKey, tour, deps, confidence) {
+    const body = arguments.length >= 5
+        ? pickRequestBody(matchKey, playerKey, tour, confidence)
+        : pickRequestBody(matchKey, playerKey, tour);
     return request('/api/picks', {
         method: 'POST',
         credentials: 'include',
@@ -121,7 +141,9 @@ export async function loadMemberPicks(deps) {
                 phase: 'error',
                 loadError: '',
                 openReady: Boolean(openResult.ok),
-                open: openResult.ok ? readOpenPayload(openResult.data) : [],
+                open: openResult.ok
+                    ? attachMineConfidence(readOpenPayload(openResult.data), mineResult.ok ? readMinePayload(mineResult.data) : [])
+                    : [],
                 pausedTours: openResult.ok ? readPausedTours(openResult.data) : [],
                 someHidden: openResult.ok ? readSomeHidden(openResult.data) : false,
                 mine: mineResult.ok ? readMinePayload(mineResult.data) : [],
@@ -137,7 +159,7 @@ export async function loadMemberPicks(deps) {
         state: {
             phase: 'ready',
             openReady: true,
-            open: readOpenPayload(openResult.data),
+            open: attachMineConfidence(readOpenPayload(openResult.data), readMinePayload(mineResult.data)),
             pausedTours: readPausedTours(openResult.data),
             someHidden: readSomeHidden(openResult.data),
             mine: readMinePayload(mineResult.data),

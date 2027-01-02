@@ -1,6 +1,13 @@
 // DOM for /me and /picks. User strings are assigned with textContent only.
 
-import { PICK_SEGMENTS, PICKS_CONFIDENCE_ENABLED, PICKS_COPY, pointsLabel } from './picks.js';
+import {
+    CONFIDENCE_MAX,
+    CONFIDENCE_MIN,
+    PICK_SEGMENTS,
+    PICKS_CONFIDENCE_ENABLED,
+    PICKS_COPY,
+    pointsLabel,
+} from './picks.js';
 import { GATE_COPY, guestLine } from './viewModel.js';
 
 function el(tag, className, text) {
@@ -379,22 +386,43 @@ function renderConfidence(card, match) {
                 'data-action': 'confidence-chip',
                 'data-match-key': match.matchKey,
                 'data-confidence': String(chip),
+                'aria-pressed': 'false',
             });
+            if (match.locked) button.setAttribute('aria-disabled', 'true');
             chips.appendChild(button);
         });
         box.appendChild(chips);
     } else if (view.kind === 'set') {
-        box.appendChild(el('p', 's1-pick-confidence-text', view.text || ''));
+        const valueLine = el('p', 's1-pick-confidence-text', view.text || '');
+        valueLine.setAttribute('aria-live', 'polite');
+        box.appendChild(valueLine);
         const stepper = el('div', 's1-pick-confidence-step');
         const minus = el('button', 's1-pick-step s1-hit', '\u2212');
         minus.type = 'button';
-        setAttrs(minus, { 'data-action': 'confidence-step', 'data-match-key': match.matchKey, 'data-delta': '-1' });
+        minus.disabled = Boolean(match.locked) || view.value <= CONFIDENCE_MIN;
+        setAttrs(minus, {
+            'data-action': 'confidence-step',
+            'data-match-key': match.matchKey,
+            'data-delta': '-1',
+            'aria-label': 'Less sure',
+        });
         const plus = el('button', 's1-pick-step s1-hit', '+');
         plus.type = 'button';
-        setAttrs(plus, { 'data-action': 'confidence-step', 'data-match-key': match.matchKey, 'data-delta': '1' });
+        plus.disabled = Boolean(match.locked) || view.value >= CONFIDENCE_MAX;
+        setAttrs(plus, {
+            'data-action': 'confidence-step',
+            'data-match-key': match.matchKey,
+            'data-delta': '1',
+            'aria-label': 'More sure',
+        });
         const clear = el('button', 's1-secondary s1-hit', PICKS_COPY.clearConfidence);
         clear.type = 'button';
-        setAttrs(clear, { 'data-action': 'confidence-clear', 'data-match-key': match.matchKey });
+        clear.disabled = Boolean(match.locked);
+        setAttrs(clear, {
+            'data-action': 'confidence-clear',
+            'data-match-key': match.matchKey,
+            'aria-label': 'Clear confidence',
+        });
         stepper.appendChild(minus);
         stepper.appendChild(plus);
         stepper.appendChild(clear);
@@ -579,6 +607,43 @@ export function syncMinePin(root, frame) {
     const inset = Number(frame.insetBottom) || 0;
     const off = rect.top < frame.top || rect.bottom > frame.bottom - inset;
     pin.hidden = !(rect.height > 0 && off);
+}
+
+function confidenceButtons(root, matchKey) {
+    const key = matchKey == null ? '' : String(matchKey);
+    const buttons = root.querySelectorAll('button');
+    const found = [];
+    for (let i = 0; i < buttons.length; i += 1) {
+        const btn = buttons[i];
+        const data = btn && btn.dataset ? btn.dataset : {};
+        if (data.matchKey === key) found.push(btn);
+    }
+    return found;
+}
+
+function focusConfidenceButton(btn) {
+    if (btn && typeof btn.focus === 'function') btn.focus();
+    return btn || null;
+}
+
+export function restoreConfidenceFocus(root, matchKey, target) {
+    if (!root || typeof root.querySelectorAll !== 'function') return null;
+    const key = matchKey == null ? '' : String(matchKey);
+    if (!key) return null;
+    const buttons = confidenceButtons(root, key);
+    if (target === 'chip') {
+        const chip = buttons.find((btn) => btn.dataset && btn.dataset.action === 'confidence-chip');
+        return focusConfidenceButton(chip);
+    }
+    const which = target === 'minus' ? 'minus' : target === 'plus' ? 'plus' : '';
+    if (!which) return null;
+    const label = which === 'minus' ? 'Less sure' : 'More sure';
+    const otherLabel = which === 'minus' ? 'More sure' : 'Less sure';
+    const btn = buttons.find((item) => item.getAttribute && item.getAttribute('aria-label') === label);
+    if (btn && !btn.disabled) return focusConfidenceButton(btn);
+    const other = buttons.find((item) => item.getAttribute && item.getAttribute('aria-label') === otherLabel);
+    if (other && !other.disabled) return focusConfidenceButton(other);
+    return null;
 }
 
 function findMineCard(root, key) {

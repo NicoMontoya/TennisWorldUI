@@ -1061,6 +1061,57 @@ html[data-tw-preview="sprint1"] :focus-visible {
 
 .s1-pick-lock { padding: 0.35rem 0 0.15rem; }
 
+.s1-pick-confidence {
+    margin: 0.55rem 0 0;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.s1-pick-confidence-prompt,
+.s1-pick-confidence-text {
+    margin: 0 0 0.4rem;
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    overflow-wrap: break-word;
+}
+
+.s1-pick-confidence-chips,
+.s1-pick-confidence-step {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.s1-pick-chip,
+.s1-pick-step {
+    appearance: none;
+    min-height: 44px;
+    min-width: 44px;
+    margin: 0;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-chip);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    padding: 0 0.7rem;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+.s1-pick-chip:disabled,
+.s1-pick-step:disabled {
+    cursor: default;
+}
+
+.s1-pick-confidence .s1-secondary {
+    border-color: var(--border-control);
+}
+
 .s1-pick-name {
     min-width: 0;
     max-width: 100%;

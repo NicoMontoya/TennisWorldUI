@@ -133,6 +133,7 @@ describe('picks contract matches the API payloads', () => {
             result: 'pending',
             voidReason: null,
             locksAtUtc: '2026-11-21T19:30:00.000Z',
+            confidence: null,
         });
         const published = JSON.stringify({
             open: PICKS_API_FIXTURES.open,
@@ -557,10 +558,10 @@ describe('picks card start times', () => {
     });
 });
 
-describe('service worker tw-v68', () => {
+describe('service worker tw-v69', () => {
     it('never caches /api/picks or /api/leaderboard', () => {
         const sw = read('sw.js');
-        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v68'/);
+        expect(sw).toMatch(/CACHE_VERSION\s*=\s*'tw-v69'/);
         expect(sw).toMatch(/pathname === '\/api\/picks' \|\| pathname\.startsWith\('\/api\/picks\/'\)/);
         expect(sw).toMatch(/pathname === '\/api\/leaderboard' \|\| pathname\.startsWith\('\/api\/leaderboard\/'\)/);
         expect(sw).toMatch(/if \(isPrivateApi\(url\.pathname\)\)/);

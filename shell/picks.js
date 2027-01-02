@@ -5,9 +5,8 @@
 import { formatClock, formatDayLabel, formatMatchWhen, localDateISO } from './derive.js';
 import { matchupPath } from './matchup.js';
 
-// Confidence stays off until /api/picks accepts and returns a confidence value.
-// The current API silently ignores confidence, so this PR never sends it.
-export const PICKS_CONFIDENCE_ENABLED = false;
+// Optional pick confidence. The server accepts an integer 50-99 or null.
+export const PICKS_CONFIDENCE_ENABLED = true;
 export const CONFIDENCE_MIN = 50;
 export const CONFIDENCE_MAX = 99;
 export const CONFIDENCE_CHIPS = [50, 60, 70, 80, 90];
@@ -197,12 +196,23 @@ export function nextPickEvent(tournaments, now, timeZone) {
 }
 
 export function clampConfidence(value) {
-    const n = Number(value);
-    if (!Number.isFinite(n)) return null;
-    const whole = Math.round(n);
-    if (whole < CONFIDENCE_MIN) return CONFIDENCE_MIN;
-    if (whole > CONFIDENCE_MAX) return CONFIDENCE_MAX;
-    return whole;
+    if (typeof value !== 'number' || !Number.isInteger(value)) return null;
+    if (value < CONFIDENCE_MIN || value > CONFIDENCE_MAX) return null;
+    return value;
+}
+
+export function readConfidenceField(row) {
+    if (!row || typeof row !== 'object') return null;
+    if (!Object.prototype.hasOwnProperty.call(row, 'confidence')) return null;
+    if (row.confidence == null) return null;
+    return clampConfidence(row.confidence);
+}
+
+export function stepConfidence(value, delta) {
+    const current = clampConfidence(value);
+    const step = Number(delta);
+    if (current == null || !Number.isInteger(step) || step === 0) return current;
+    return clampConfidence(current + step);
 }
 
 export function readPriceField(row) {
@@ -272,8 +282,8 @@ export function readOpenPayload(data) {
             locked: false,
             generation: 0,
             price: readPriceField(row),
-            confidence: null,
-            savedConfidence: null,
+            confidence: readConfidenceField(row),
+            savedConfidence: readConfidenceField(row),
         };
     }).filter(Boolean);
 }
@@ -301,6 +311,7 @@ export function readMinePayload(data) {
             player2Key: text(row.player2Key),
             player2Name: text(row.player2Name),
             counts: row.counts === true ? true : row.counts === false ? false : null,
+            confidence: readConfidenceField(row),
             lockedAt: row.lockedAt == null || row.lockedAt === '' ? null : row.lockedAt,
             startsAtUtc: text(row.startsAtUtc),
             locksAtUtc: text(row.locksAtUtc),
@@ -488,7 +499,24 @@ export function readSavePayload(data) {
         result: text(data.result || 'pending') || 'pending',
         voidReason: data.voidReason == null ? null : text(data.voidReason),
         locksAtUtc: text(data.locksAtUtc),
+        confidence: readConfidenceField(data),
     };
+}
+
+export function attachMineConfidence(open, mine) {
+    const byKey = new Map();
+    (Array.isArray(mine) ? mine : []).forEach((row) => {
+        if (row && row.matchKey) byKey.set(row.matchKey, row);
+    });
+    return (Array.isArray(open) ? open : []).map((match) => {
+        const row = byKey.get(match.matchKey);
+        const fromOpen = clampConfidence(match.confidence);
+        const fromMine = row && match.pick && row.pickedPlayerKey === match.pick
+            ? clampConfidence(row.confidence)
+            : null;
+        const confidence = fromOpen != null ? fromOpen : fromMine;
+        return { ...match, confidence, savedConfidence: confidence };
+    });
 }
 
 function tourRank(tour) {
@@ -719,6 +747,7 @@ function upsertMine(mine, match, playerKey) {
         player1Name: match.player1Name,
         player2Key: match.player2Key,
         player2Name: match.player2Name,
+        confidence: clampConfidence(match.confidence),
     };
     return [row, ...(mine || []).filter((item) => item.matchKey !== match.matchKey)];
 }
@@ -744,6 +773,7 @@ export function reducePicks(state, action) {
             return { state: base, request: null };
         }
         const generation = Number(match.generation || 0) + 1;
+        const opponentChanged = Boolean(match.pick) && match.pick !== action.playerKey;
         delete errors[match.matchKey];
         return {
             state: {
@@ -753,6 +783,7 @@ export function reducePicks(state, action) {
                     ...item,
                     pick: action.playerKey,
                     generation,
+                    confidence: opponentChanged ? null : item.confidence,
                 })),
             },
             request: {
@@ -764,7 +795,39 @@ export function reducePicks(state, action) {
         };
     }
 
+    if (action.type === 'confidence') {
+        if (match.locked || !match.pick) return { state: base, request: null };
+        const nextValue = action.confidence == null ? null : clampConfidence(action.confidence);
+        if (action.confidence != null && nextValue == null) return { state: base, request: null };
+        if (clampConfidence(match.confidence) === nextValue && (match.confidence == null) === (nextValue == null)) {
+            return { state: base, request: null };
+        }
+        const generation = Number(match.generation || 0) + 1;
+        delete errors[match.matchKey];
+        return {
+            state: {
+                ...base,
+                errors,
+                open: replaceMatch(open, match.matchKey, (item) => ({
+                    ...item,
+                    confidence: nextValue,
+                    generation,
+                })),
+            },
+            request: {
+                matchKey: match.matchKey,
+                playerKey: match.pick,
+                generation,
+                tour: match.tour === 'ATP' || match.tour === 'WTA' ? match.tour : '',
+                confidence: nextValue,
+            },
+        };
+    }
+
     if (action.type === 'ok') {
+        const savedConfidence = action.confidence !== undefined
+            ? clampConfidence(action.confidence)
+            : (match.savedPick && match.savedPick !== action.playerKey ? null : clampConfidence(match.savedConfidence));
         if (action.generation != null && action.generation !== match.generation) {
             return {
                 state: {
@@ -772,13 +835,20 @@ export function reducePicks(state, action) {
                     open: replaceMatch(open, match.matchKey, (item) => ({
                         ...item,
                         savedPick: action.playerKey,
+                        savedConfidence,
                     })),
                 },
                 request: null,
             };
         }
         delete errors[match.matchKey];
-        const nextMatch = { ...match, pick: action.playerKey, savedPick: action.playerKey };
+        const nextMatch = {
+            ...match,
+            pick: action.playerKey,
+            savedPick: action.playerKey,
+            confidence: savedConfidence,
+            savedConfidence,
+        };
         return {
             state: {
                 ...base,
@@ -803,7 +873,12 @@ export function reducePicks(state, action) {
         }
         if (isLockedSave(action.status, action.code)) {
             errors[match.matchKey] = PICKS_COPY.lockedError;
-            const nextMatch = { ...match, pick: match.savedPick || null, locked: true };
+            const nextMatch = {
+                ...match,
+                pick: match.savedPick || null,
+                confidence: match.savedPick ? clampConfidence(match.savedConfidence) : null,
+                locked: true,
+            };
             return {
                 state: { ...base, errors, open: replaceMatch(open, match.matchKey, () => nextMatch) },
                 request: null,
@@ -824,6 +899,7 @@ export function reducePicks(state, action) {
                 open: replaceMatch(open, match.matchKey, (item) => ({
                     ...item,
                     pick: item.savedPick || null,
+                    confidence: item.savedPick ? clampConfidence(item.savedConfidence) : null,
                 })),
             },
             request: null,
@@ -840,7 +916,16 @@ export function actionFromSave(pending, result) {
         generation: pending.generation,
     };
     if (!result || result.network || result.status === 0) return { type: 'fail', status: 0, ...common };
-    if (result.ok) return { type: 'ok', ...common };
+    if (result.ok) {
+        const data = result.data;
+        const hasConfidence = Boolean(data && typeof data === 'object'
+            && Object.prototype.hasOwnProperty.call(data, 'confidence'));
+        return {
+            type: 'ok',
+            ...common,
+            ...(hasConfidence ? { confidence: readConfidenceField(data) } : {}),
+        };
+    }
     return {
         type: 'fail',
         status: result.status,

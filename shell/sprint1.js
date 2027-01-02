@@ -15,9 +15,21 @@ import { buildMatchRow, chipModifier } from './matchRow.js';
 import { applyNav, planClick } from './navPlan.js';
 import { sampleFixturesAllowed } from './previewGate.js';
 import { hrefFor, parseLocation, resolveLegacyEntity, safeId } from './router.js';
-import { focusMineCard, markMineStripOverflow, renderMe, renderPicks, restoreMineChipFocus, restorePickFocus, syncMinePin } from './account.js';
 import {
+    focusMineCard,
+    markMineStripOverflow,
+    renderMe,
+    renderPicks,
+    restoreConfidenceFocus,
+    restoreMineChipFocus,
+    restorePickFocus,
+    syncMinePin,
+} from './account.js';
+import {
+    CONFIDENCE_SAVE_MS,
     actionFromSave,
+    attachMineConfidence,
+    clampConfidence,
     emptyBoardState,
     idleBoard,
     nextPickEvent,
@@ -29,6 +41,7 @@ import {
     readSomeHidden,
     reducePicks,
     sampleBoard,
+    stepConfidence,
 } from './picks.js';
 import { loadMemberPicks, reloadMineAndOpen, savePick } from './picksClient.js';
 import { loadMatchup } from './matchupClient.js';
@@ -78,11 +91,14 @@ let cooldownTimer = null;
 let livePicks = idleBoard();
 let picksSignedOutAfterSave = false;
 let pendingPickFocus = null;
+let pendingConfidenceFocus = null;
 let pendingMineChipFocus = null;
 let pendingMineCard = null;
 let pendingMineHeadingFocus = false;
 let samplePicksState = null;
 let lockTimer = null;
+let confidenceSaveTimer = null;
+let pendingConfidenceSave = null;
 let matchupToken = 0;
 let matchupCache = null;
 let rankingsVisible = STANDINGS_PAGE;
@@ -878,7 +894,7 @@ function retryMine() {
                 phase: 'ready',
                 loadError: '',
                 openReady: true,
-                open: readOpenPayload(result.openResult.data),
+                open: attachMineConfidence(readOpenPayload(result.openResult.data), readMinePayload(result.mineResult.data)),
                 pausedTours: readPausedTours(result.openResult.data),
                 someHidden: readSomeHidden(result.openResult.data),
                 mine: readMinePayload(result.mineResult.data),
@@ -931,11 +947,55 @@ function kickPicks(account) {
     });
 }
 
+function applyPickSave(pending, result) {
+    if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
+    const reduced = reducePicks(livePicks, actionFromSave(pending, result));
+    if (reduced.state.auth === 'signed-out') {
+        liveAccount = blankAccount('signed-out');
+        livePicks = idleBoard();
+        picksSignedOutAfterSave = true;
+    } else if (reduced.state.auth === 'guest') {
+        liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
+        livePicks = idleBoard();
+    } else {
+        livePicks = reduced.state;
+    }
+    paint().then(() => {
+        pendingPickFocus = null;
+        pendingConfidenceFocus = null;
+    });
+}
+
+function sendPickSave(pending) {
+    const send = Object.prototype.hasOwnProperty.call(pending, 'confidence')
+        ? savePick(pending.matchKey, pending.playerKey, pending.tour, undefined, pending.confidence)
+        : savePick(pending.matchKey, pending.playerKey, pending.tour);
+    send.then((result) => {
+        applyPickSave(pending, result);
+    }).catch(() => {
+        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
+        livePicks = reducePicks(livePicks, actionFromSave(pending, { network: true, status: 0 })).state;
+        paint().then(() => {
+            pendingPickFocus = null;
+            pendingConfidenceFocus = null;
+        });
+    });
+}
+
+function cancelConfidenceSave() {
+    if (confidenceSaveTimer) {
+        clearTimeout(confidenceSaveTimer);
+        confidenceSaveTimer = null;
+    }
+    pendingConfidenceSave = null;
+}
+
 function submitPick(matchKey, playerKey) {
     const allowed = gateOpen();
     const route = currentRoute();
     const account = accountFor(allowed, route);
     if (account.status !== 'member' || !matchKey || !playerKey) return;
+    cancelConfidenceSave();
     const next = reducePicks(boardState(account, route), { type: 'tap', matchKey, playerKey });
     storeBoard(account, next.state);
     const waiting = Boolean(next.request && !account.sampleSession && shouldFetchPicks(account));
@@ -943,26 +1003,59 @@ function submitPick(matchKey, playerKey) {
         if (!waiting) pendingPickFocus = null;
     });
     if (!waiting) return;
-    const pending = next.request;
-    savePick(pending.matchKey, pending.playerKey, pending.tour).then((result) => {
-        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
-        const reduced = reducePicks(livePicks, actionFromSave(pending, result));
-        if (reduced.state.auth === 'signed-out') {
-            liveAccount = blankAccount('signed-out');
-            livePicks = idleBoard();
-            picksSignedOutAfterSave = true;
-        } else if (reduced.state.auth === 'guest') {
-            liveAccount = { ...blankAccount('guest'), displayName: (liveAccount && liveAccount.displayName) || '' };
-            livePicks = idleBoard();
-        } else {
-            livePicks = reduced.state;
-        }
-        paint().then(() => { pendingPickFocus = null; });
-    }).catch(() => {
-        if (!liveAccount || liveAccount.status !== 'member' || picksSignedOutAfterSave) return;
-        livePicks = reducePicks(livePicks, actionFromSave(pending, { network: true, status: 0 })).state;
-        paint().then(() => { pendingPickFocus = null; });
+    sendPickSave(next.request);
+}
+
+function submitConfidence(matchKey, confidence, debounce) {
+    const allowed = gateOpen();
+    const route = currentRoute();
+    const account = accountFor(allowed, route);
+    if (account.status !== 'member' || !matchKey) return;
+    const nextValue = confidence == null ? null : clampConfidence(confidence);
+    if (confidence != null && nextValue == null) return;
+    const next = reducePicks(boardState(account, route), {
+        type: 'confidence',
+        matchKey,
+        confidence: nextValue,
     });
+    storeBoard(account, next.state);
+    const waiting = Boolean(next.request && !account.sampleSession && shouldFetchPicks(account));
+    paint().then(() => {
+        if (!waiting) pendingConfidenceFocus = null;
+    });
+    if (!waiting) {
+        cancelConfidenceSave();
+        return;
+    }
+    const pending = next.request;
+    if (!debounce) {
+        cancelConfidenceSave();
+        sendPickSave(pending);
+        return;
+    }
+    pendingConfidenceSave = pending;
+    if (confidenceSaveTimer) clearTimeout(confidenceSaveTimer);
+    confidenceSaveTimer = setTimeout(() => {
+        confidenceSaveTimer = null;
+        const queued = pendingConfidenceSave;
+        pendingConfidenceSave = null;
+        if (queued) sendPickSave(queued);
+    }, CONFIDENCE_SAVE_MS);
+}
+
+function submitConfidenceStep(matchKey, delta) {
+    const allowed = gateOpen();
+    const route = currentRoute();
+    const account = accountFor(allowed, route);
+    if (account.status !== 'member' || !matchKey) return;
+    const match = (boardState(account, route).open || []).find((item) => item.matchKey === matchKey);
+    if (!match) return;
+    const nextValue = stepConfidence(match.confidence, delta);
+    if (nextValue == null || nextValue === clampConfidence(match.confidence)) {
+        pendingConfidenceFocus = null;
+        return;
+    }
+    submitConfidence(matchKey, nextValue, true);
 }
 
 function pinFrame() {
@@ -1271,6 +1364,9 @@ async function paint() {
     if (pendingPickFocus && model.view === 'picks') {
         restorePickFocus(screen, pendingPickFocus.matchKey, pendingPickFocus.side);
     }
+    if (pendingConfidenceFocus && model.view === 'picks') {
+        restoreConfidenceFocus(screen, pendingConfidenceFocus.matchKey, pendingConfidenceFocus.target);
+    }
     if (pendingMineChipFocus && model.view === 'picks') {
         restoreMineChipFocus(screen, pendingMineChipFocus);
     }
@@ -1483,6 +1579,31 @@ function onClick(event) {
                 side: actionNode.dataset.side,
             };
             submitPick(actionNode.dataset.matchKey, actionNode.dataset.playerKey);
+            return;
+        }
+        if (action === 'confidence-chip') {
+            const value = clampConfidence(Number(actionNode.dataset.confidence));
+            pendingConfidenceFocus = {
+                matchKey: actionNode.dataset.matchKey,
+                target: value === 99 ? 'minus' : 'plus',
+            };
+            submitConfidence(actionNode.dataset.matchKey, Number(actionNode.dataset.confidence), false);
+            return;
+        }
+        if (action === 'confidence-step') {
+            pendingConfidenceFocus = {
+                matchKey: actionNode.dataset.matchKey,
+                target: Number(actionNode.dataset.delta) < 0 ? 'minus' : 'plus',
+            };
+            submitConfidenceStep(actionNode.dataset.matchKey, Number(actionNode.dataset.delta));
+            return;
+        }
+        if (action === 'confidence-clear') {
+            pendingConfidenceFocus = {
+                matchKey: actionNode.dataset.matchKey,
+                target: 'chip',
+            };
+            submitConfidence(actionNode.dataset.matchKey, null, false);
             return;
         }
         if (action === 'picks-retry') {
