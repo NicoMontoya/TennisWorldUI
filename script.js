@@ -845,9 +845,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             gridEl.innerHTML = tournaments.map(renderTournamentCard).join('');
+            const cardTour = calCurrentTour === 'WTA' ? 'WTA' : 'ATP';
             gridEl.querySelectorAll('.cal-card').forEach(card => {
+                card.dataset.tour = cardTour;
                 card.addEventListener('click', () =>
-                    openDraw(card.dataset.key, card.dataset.name, card.dataset.season)
+                    openDraw(card.dataset.key, card.dataset.name, card.dataset.season, card.dataset.tour)
                 );
             });
         } catch (err) {
@@ -904,7 +906,8 @@ document.addEventListener('DOMContentLoaded', () => {
         </table>`;
     }
 
-    async function openDraw(tournamentKey, tournamentName, season) {
+    async function openDraw(tournamentKey, tournamentName, season, tour) {
+        const drawTour = tour === 'WTA' ? 'WTA' : 'ATP';
         document.getElementById('calendarView').style.display  = 'none';
         document.getElementById('drawView').style.display      = 'block';
         document.getElementById('drawNavTitle').textContent    = tournamentName;
@@ -913,7 +916,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('roundMatchesWrap').innerHTML  = `<p style="color:#999;padding:1rem 0">Loading draw…</p>`;
 
         try {
-            const data   = await apiFetch(`/api/draws?tournamentKey=${tournamentKey}&season=${season}`);
+            const data   = await apiFetch(`/api/draws?tournamentKey=${tournamentKey}&season=${season}&tour=${encodeURIComponent(drawTour)}`);
             const rounds = data.rounds || [];
             document.getElementById('drawsSectionSubtitle').textContent =
                 `${data.totalMatches} matches completed · ${tournamentName} ${season}`;
